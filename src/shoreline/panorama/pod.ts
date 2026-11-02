@@ -61,6 +61,17 @@ export class OrcaPod {
     this.drift = Math.sin(this.t / 22) * 9;
   }
 
+  /** Per-whale layout for the drawn (SVG) plate: across-view offset (m), depth (m), surfacing state. */
+  layout() {
+    if (!this.visible) return [];
+    return this.whales.map((w) => {
+      const p = (((this.t + w.offset) % 9) + 9) % 9;
+      const emerge = p < 1.3 ? Math.sin((p / 1.3) * Math.PI * 0.5) : p < 4.2 ? Math.cos(((p - 1.3) / 2.9) * Math.PI * 0.5) : 0;
+      const blow = p < 2.6 ? 1 - p / 2.6 : 0;
+      return { across: w.east + Math.sin(this.t / 22) * 4, depth: w.north, size: w.size, tall: w.tall, emerge, blow, travel: this.travel, bearing: this.bearing };
+    });
+  }
+
   /** Per-whale shader uniforms: (az, dist, emerge, blow) and (heading rel. view, size, tall fin, 0). */
   uniforms(_lat: number) {
     const a = new Float32Array(24), b = new Float32Array(24);

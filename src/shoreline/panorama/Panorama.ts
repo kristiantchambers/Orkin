@@ -67,6 +67,8 @@ export class Panorama {
   readonly pod = new OrcaPod();
   /** 0..1 blend into the binocular plate */
   private bino = 0;
+  /** draw the pod in the SVG layer instead of the shader */
+  svgOrcas = true;
   private binoTarget = 0;
   private areas: (AreaSpec & { emphasis: number })[] = [];
   onFrame?: () => void;
@@ -296,6 +298,22 @@ export class Panorama {
     return { x: x * s, y: y * s, visible: Math.abs(dx) < this.hfov / 2 + 5, distance: d, bearing: az };
   }
 
+  /** Screen placement of the pod for the drawn plate: waterline point, pixels per metre, whales. */
+  podScreen() {
+    const whales = this.pod.layout();
+    if (!whales.length) return null;
+    const d = this.pod.distance;
+    const brg = whales[0].bearing;
+    const dpp = this.hfov / this.width;
+    const s = this.host.clientWidth / this.width;
+    const el = (Math.atan2(-this.eye - (d * d) / (2 * 7_323_000), d) * 180) / Math.PI;
+    const dx = ((brg - this.yaw + 540) % 360) - 180;
+    const x = (this.width / 2 + dx / dpp) * s;
+    const y = (this.height / 2 - (el - this.pitch) / dpp) * s;
+    const pxPerM = ((180 / Math.PI) / d / dpp) * s;
+    return { x, y, pxPerM, whales, viewYaw: this.heading };
+  }
+
   /** Show the labelled artistic impression of a pod at a report's location. */
   showPod(lat: number, lon: number, travelDeg: number, count: number) {
     const v = this.vantage;
@@ -356,7 +374,8 @@ export class Panorama {
     gl.uniform1f(u.uBinoD, this.pod.distance || 1000);
     gl.uniform1i(u.uDbg, (this as unknown as { dbg?: number }).dbg ?? 0);
     gl.uniform1f(u.uTime, this.clock % 2000);
-    const o = this.pod.uniforms(this.vantage.lat);
+    // in binocular mode the whales are drawn as an SVG illustration over the plate (see OrcaPlate)
+    const o = this.svgOrcas ? { a: new Float32Array(24), b: new Float32Array(24), n: 0 } : this.pod.uniforms(this.vantage.lat);
     gl.uniform4fv(u.uOrca, o.a);
     gl.uniform4fv(u.uOrcaB, o.b);
     gl.uniform1i(u.uOrcaN, o.n);

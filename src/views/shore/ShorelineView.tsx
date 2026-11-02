@@ -10,6 +10,7 @@ import { CompassRibbon } from './CompassRibbon';
 import { LightRibbon } from './LightRibbon';
 import { StorySheet } from './StorySheet';
 import { VantagePicker } from './VantagePicker';
+import { OrcaPlate } from './OrcaPlate';
 
 const POP_TINT: Record<string, [number, number, number]> = {
   'southern-resident': [0.62, 0.95, 0.88],
@@ -33,6 +34,7 @@ export function ShorelineView() {
   const [sunAlt, setSunAlt] = useState(12);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [weather, setWeather] = useState('');
+  const [sceneObj, setSceneObj] = useState<Panorama | null>(null);
   const reduced = useReducedMotion();
   const pageVisible = usePageVisible();
   const mobile = useIsMobile();
@@ -65,6 +67,7 @@ export function ShorelineView() {
         await scene.init(manifest, vantage.id);
         if (cancelled) return scene.dispose();
         sceneRef.current = scene;
+        setSceneObj(scene);
         ro = new ResizeObserver(() => scene.resize());
         ro.observe(el);
         scene.canvas.addEventListener('webglcontextlost', (e) => {
@@ -82,6 +85,7 @@ export function ShorelineView() {
       ro?.disconnect();
       sceneRef.current?.dispose();
       sceneRef.current = null;
+      setSceneObj(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, vantage?.id]);
@@ -307,6 +311,7 @@ export function ShorelineView() {
         onWheel={onWheel}
         onKeyDown={onKey}
       />
+      <OrcaPlate scene={sceneObj} active={status === 'ready' && state.binocular && !!selected} />
       <div className="shore__veil" aria-hidden="true" />
 
       {status === 'loading' && (
