@@ -68,7 +68,7 @@ float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
   // the plate: land behind the pod laid low, each farther range a little taller so they layer
   float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
-  float layered = 0.03 + 0.25 * pow(lk, 5.0);   // the plate: shores behind the pod become a low misty line   // only the far mountains rise a little behind the near band
+  float layered = 0.03 + 0.7 * pow(lk, 4.0);   // the plate: shores behind the pod become a low misty line   // only the far mountains rise a little behind the near band
   return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
@@ -281,7 +281,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   vec2 pr = vec2(p.x * cyw - p.y * syw, p.x * syw + p.y * cyw);
   vec2 q = pr * vec2(1.25, 3.2) + drift;
   float n = cloudN(q);
-  float thr = mix(0.74, 0.38, uCover);
+  float thr = mix(0.74, 0.38, smoothstep(0.0, 0.8, uCover));
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
   float c = smoothstep(thr, thr + 0.004 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
@@ -457,7 +457,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     // a soft, round stipple (several pixels across both ways: elongated noise reads as streaks)
     float cell = max(degrees(12.0 / d), DPP * 5.0);
     float st = vnoise(vec2(AZW(az), el) / cell);
-    dab = 0.5 + (st - 0.5) * 0.3 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
+    dab = 0.5 + (st - 0.5) * 0.12 * (1.0 - smoothstep(800.0, 4000.0, d)) * fk;
   }
   float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
   // gouache: the hillside light laid in three flat tones (shade, body, sunlit) with soft brush edges;
