@@ -1,19 +1,70 @@
-import type maplibregl from 'maplibre-gl';
 import type { StyleSpecification } from 'maplibre-gl';
 
 /**
- * Midnight style over OpenFreeMap vector tiles (OpenMapTiles schema).
- * Free, no API key. Attribution is shown in the map's attribution control.
+ * The Living Chart: an Admiralty-chart-inspired style on paper.
+ * Watercolour depth washes, isobaths, contours and soundings are baked from
+ * real elevation/bathymetry (scripts/build-chart.mjs); roads and labels come
+ * from OpenFreeMap vector tiles; relief shading from AWS Terrain Tiles.
  */
 export const TILE_ATTRIBUTION =
   '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>';
+const CHART_ATTRIBUTION = 'Depths &amp; relief: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen), coastline © OSM — illustrative, not for navigation';
 
-const LAND = '#070e1a';
-const WATER = '#113452';
-const LABEL = '#c6d3df';
-const HALO = '#050b16';
+export const PAPER = '#f1ebdf';
+export const INK = '#1f2a37';
+export const SEA_INK = '#3f6578';
+const BBOX = [-123.45, 47.15, -122.15, 48.85] as const;
+
+function chartLayers(base: string): StyleSpecification['layers'] {
+  return [
+    {
+      id: 'wash', type: 'raster', source: 'wash',
+      paint: { 'raster-opacity': 0.96, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+    },
+    {
+      id: 'contours', type: 'line', source: 'contours',
+      paint: {
+        'line-color': '#8f7c5f',
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 7, 0.18, 11, 0.38],
+        'line-width': ['case', ['==', ['%', ['get', 'value'], 500], 0], 0.8, 0.45],
+      },
+    },
+    {
+      id: 'isobaths', type: 'line', source: 'isobaths',
+      paint: {
+        'line-color': SEA_INK,
+        'line-opacity': ['match', ['get', 'value'], 10, 0.35, 20, 0.4, 0.5],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 12, 0.9],
+        'line-dasharray': ['match', ['get', 'value'], 10, ['literal', [1, 2]], 20, ['literal', [3, 2]], ['literal', [1, 0]]],
+      },
+    },
+    // classic chart waterlines: parallel strokes following the coast
+    ...[3, 6, 10].map((off, i) => ({
+      id: `waterline-${i}`, type: 'line' as const, source: 'coast',
+      minzoom: 8.5,
+      paint: { 'line-color': SEA_INK, 'line-opacity': 0.28 - i * 0.07, 'line-width': 0.6, 'line-offset': off },
+    })),
+    {
+      id: 'coast', type: 'line', source: 'coast',
+      paint: { 'line-color': INK, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.7, 12, 1.4] },
+    },
+    {
+      id: 'soundings', type: 'symbol', source: 'soundings',
+      minzoom: 8.8,
+      filter: ['<', ['get', 'rank'], ['interpolate', ['linear'], ['zoom'], 8.8, 0.18, 10, 0.45, 11.5, 1]],
+      layout: {
+        'text-field': ['to-string', ['get', 'd']],
+        'text-font': ['Noto Sans Italic'],
+        'text-size': 10,
+        'text-allow-overlap': false,
+      },
+      paint: { 'text-color': SEA_INK, 'text-opacity': 0.75 },
+    },
+  ].map((l) => ({ ...l, metadata: { base } })) as StyleSpecification['layers'];
+}
 
 export function buildMapStyle(): StyleSpecification {
+  const base = `${import.meta.env.BASE_URL}chart/`;
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
@@ -25,128 +76,77 @@ export function buildMapStyle(): StyleSpecification {
         encoding: 'terrarium',
         tileSize: 256,
         maxzoom: 12,
-        attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>',
+        attribution: CHART_ATTRIBUTION,
       },
+      ...chartSources(base),
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': LAND } },
+      { id: 'background', type: 'background', paint: { 'background-color': PAPER } },
       {
-        id: 'landcover', type: 'fill', source: 'openmaptiles', 'source-layer': 'landcover',
-        filter: ['in', ['get', 'class'], ['literal', ['wood', 'grass', 'farmland']]],
-        paint: { 'fill-color': '#0a1422', 'fill-opacity': 0.8 },
+        id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water',
+        filter: ['!=', ['get', 'brunnel'], 'tunnel'],
+        paint: { 'fill-color': '#c9dcdf', 'fill-antialias': false },
       },
       {
         id: 'hillshade', type: 'hillshade', source: 'relief-dem',
         paint: {
-          'hillshade-exaggeration': 0.45,
-          'hillshade-shadow-color': '#02050c',
-          'hillshade-highlight-color': 'rgba(150, 175, 215, 0.22)',
-          'hillshade-accent-color': '#060c18',
+          'hillshade-exaggeration': 0.32,
+          'hillshade-shadow-color': 'rgba(92, 74, 50, 0.55)',
+          'hillshade-highlight-color': 'rgba(255, 251, 240, 0.6)',
+          'hillshade-accent-color': 'rgba(92, 74, 50, 0.25)',
           'hillshade-illumination-direction': 315,
         },
       },
-      { id: 'park', type: 'fill', source: 'openmaptiles', 'source-layer': 'park', paint: { 'fill-color': '#0b1727', 'fill-opacity': 0.8 } },
       {
-        id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water',
-        filter: ['!=', ['get', 'brunnel'], 'tunnel'],
-        paint: {
-          'fill-color': ['interpolate', ['linear'], ['zoom'], 7, '#0f2f4a', 12, WATER],
-          'fill-antialias': true,
-        },
-      },
-      {
-        id: 'waterway', type: 'line', source: 'openmaptiles', 'source-layer': 'waterway', minzoom: 9,
-        paint: { 'line-color': '#123049', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.5, 14, 2] },
-      },
-      {
-        id: 'roads-major', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation',
+        id: 'roads', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 8,
         filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
-        paint: { 'line-color': 'rgba(190, 205, 225, 0.09)', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 14, 2] },
+        paint: { 'line-color': '#b3a386', 'line-opacity': 0.5, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 13, 1.2] },
       },
       {
-        id: 'roads-minor', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 12,
-        filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary', 'minor']]],
-        paint: { 'line-color': 'rgba(190, 205, 225, 0.05)', 'line-width': 0.8 },
-      },
-      {
-        id: 'ferry', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 9,
+        id: 'ferry', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation', minzoom: 8.5,
         filter: ['==', ['get', 'class'], 'ferry'],
-        paint: { 'line-color': 'rgba(160, 190, 215, 0.16)', 'line-width': 0.8, 'line-dasharray': [2, 3] },
-      },
-      {
-        id: 'building', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
-        paint: { 'fill-color': 'rgba(200, 215, 235, 0.04)' },
+        paint: { 'line-color': SEA_INK, 'line-opacity': 0.35, 'line-width': 0.7, 'line-dasharray': [4, 3] },
       },
       {
         id: 'boundary-country', type: 'line', source: 'openmaptiles', 'source-layer': 'boundary',
         filter: ['==', ['get', 'admin_level'], 2],
-        paint: { 'line-color': 'rgba(185, 170, 240, 0.28)', 'line-width': 0.9, 'line-dasharray': [3, 3] },
+        paint: { 'line-color': '#8a5a3a', 'line-opacity': 0.45, 'line-width': 1, 'line-dasharray': [5, 2, 1, 2] },
       },
-      ...(['line', 'point'] as const).map((placement) => ({
-        id: placement === 'line' ? 'water-name' : 'water-name-point',
-        type: 'symbol' as const,
-        source: 'openmaptiles',
-        'source-layer': 'water_name',
-        filter: ['match', ['geometry-type'], ['LineString', 'MultiLineString'], placement === 'line', placement !== 'line'] as maplibregl.FilterSpecification,
-        layout: {
-          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']] as maplibregl.ExpressionSpecification,
-          'text-font': ['Noto Sans Italic'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 13, 14] as maplibregl.ExpressionSpecification,
-          'text-letter-spacing': 0.12,
-          'symbol-placement': placement,
-          'text-max-width': 8,
-        },
-        paint: { 'text-color': '#8fc2c4', 'text-halo-color': 'rgba(5, 15, 28, 0.8)', 'text-halo-width': 1.2 },
-      })),
+      ...chartLayers(base),
       {
-        id: 'place-island', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', minzoom: 9,
-        filter: ['==', ['get', 'class'], 'island'],
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': ['Noto Sans Italic'], 'text-size': 11, 'text-letter-spacing': 0.06 },
-        paint: { 'text-color': '#93a6b8', 'text-halo-color': HALO, 'text-halo-width': 1.2 },
-      },
-      {
-        id: 'place-minor', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', minzoom: 10.5,
-        filter: ['in', ['get', 'class'], ['literal', ['village', 'suburb', 'neighbourhood', 'hamlet']]],
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': 11 },
-        paint: { 'text-color': '#90a3b6', 'text-halo-color': HALO, 'text-halo-width': 1.2 },
-      },
-      {
-        id: 'place-town', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', minzoom: 8,
-        filter: ['==', ['get', 'class'], 'town'],
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 12, 13] },
-        paint: { 'text-color': '#aebccb', 'text-halo-color': HALO, 'text-halo-width': 1.4 },
-      },
-      {
-        id: 'place-city', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place',
-        filter: ['==', ['get', 'class'], 'city'],
-        layout: {
-          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': ['interpolate', ['linear'], ['zoom'], 7, 12, 12, 15],
-          'text-letter-spacing': 0.04,
-        },
-        paint: { 'text-color': LABEL, 'text-halo-color': HALO, 'text-halo-width': 1.5 },
+        id: 'place-town', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place', minzoom: 9.5,
+        filter: ['in', ['get', 'class'], ['literal', ['town', 'village']]],
+        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-letter-spacing': 0.06 },
+        paint: { 'text-color': '#5b5246', 'text-halo-color': PAPER, 'text-halo-width': 1.4 },
       },
     ],
   };
 }
 
-/** Style used when tiles are unreachable: no external requests, no labels needing glyphs. */
-export function buildOfflineStyle(water: GeoJSON.FeatureCollection): StyleSpecification {
+function chartSources(base: string): StyleSpecification['sources'] {
+  return {
+    wash: {
+      type: 'image',
+      url: `${base}wash.png`,
+      coordinates: [[BBOX[0], BBOX[3]], [BBOX[2], BBOX[3]], [BBOX[2], BBOX[1]], [BBOX[0], BBOX[1]]],
+    },
+    isobaths: { type: 'geojson', data: `${base}isobaths.json` },
+    contours: { type: 'geojson', data: `${base}contours.json` },
+    coast: { type: 'geojson', data: `${base}coast.json`, attribution: CHART_ATTRIBUTION },
+    soundings: { type: 'geojson', data: `${base}soundings.json` },
+  };
+}
+
+/** Offline: the same baked cartography without remote tiles. */
+export function buildOfflineStyle(): StyleSpecification {
+  const base = `${import.meta.env.BASE_URL}chart/`;
+  const layers = chartLayers(base).filter((l) => l.id !== 'soundings');
   return {
     version: 8,
-    sources: {
-      'offline-water': {
-        type: 'geojson',
-        data: water,
-        attribution: 'Offline outline simplified from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>',
-      },
-    },
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': LAND } },
-      { id: 'offline-water', type: 'fill', source: 'offline-water', paint: { 'fill-color': WATER, 'fill-antialias': false } },
-    ],
+    sources: chartSources(base),
+    layers: [{ id: 'background', type: 'background', paint: { 'background-color': PAPER } }, ...layers],
   };
 }
 
-export const POP_COLORS = { 'southern-resident': '#86d6cb', biggs: '#c0b0f5', unknown: '#c9d2dc' } as const;
+/** Population inks: colour is never the only cue (markers carry a letter). */
+export const POP_COLORS = { 'southern-resident': '#2f7f78', biggs: '#5e4aa6', unknown: '#6d6a63' } as const;

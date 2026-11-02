@@ -5,6 +5,8 @@ import { POPULATION_LONG, SOURCE_TYPE_LABEL, VERIFICATION_HELP, countLabel, prec
 import { isRepost, postingDelayH, primaryReports, relatedFor } from '../../lib/reports';
 import { formatAgo, formatDuration, formatFull, toMs } from '../../lib/time';
 import { useStore } from '../../state/store';
+import { kinFor } from '../../data/kin';
+import { FinPortrait } from '../shore/StorySheet';
 
 function MiniReport({ r, onOpen, note }: { r: SightingReport; onOpen: () => void; note?: string }) {
   return (
@@ -124,6 +126,22 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
           </ul>
         </section>
       )}
+
+      {kinFor(report.podLabel) && (() => {
+        const kin = kinFor(report.podLabel)!;
+        return (
+          <section className="detail__section kin kin--chart" aria-labelledby="kin-chart-title">
+            <h3 id="kin-chart-title" className="eyebrow">Kin · {kin.name}</h3>
+            <p className="kin__about">{kin.about}</p>
+            <ul className="kin__members">
+              {kin.members.map((m) => (
+                <li key={m.label}><FinPortrait m={m} size={56} /><span className="kin__label">{m.label}</span></li>
+              ))}
+            </ul>
+            <p className="kin__fine">Illustrated fins and saddle patches, not photo-identification. Real family name, simulated reports.</p>
+          </section>
+        );
+      })()}
 
       <p className="note detail__care">
         Reports describe where whales were, not where they are. If you watch from shore, give whales space and follow local viewing guidelines.

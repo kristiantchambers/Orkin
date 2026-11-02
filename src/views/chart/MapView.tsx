@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { SightingReport } from '../../data/types';
-import { PLACES, REGION_BY_ID, STUDY_BOUNDS } from '../../data/geography';
+import { REGION_BY_ID, STUDY_BOUNDS } from '../../data/geography';
 
 const INITIAL_BOUNDS: [[number, number], [number, number]] = [[-123.28, 47.24], [-122.28, 48.76]];
 import type { Connection } from '../../lib/reports';
@@ -32,7 +32,29 @@ interface Props {
 
 type MapMode = 'tiles' | 'offline';
 
-const DATA_BEFORE = 'water-name';
+const DATA_BEFORE = 'place-town';
+
+const CHART_LABELS: { name: string; lon: number; lat: number; kind: 'city' | 'water' | 'sea' | 'land'; minZoom?: number }[] = [
+  { name: 'Seattle', lon: -122.335, lat: 47.606, kind: 'city' },
+  { name: 'Tacoma', lon: -122.444, lat: 47.253, kind: 'city' },
+  { name: 'Victoria', lon: -123.366, lat: 48.428, kind: 'city' },
+  { name: 'Bellingham', lon: -122.479, lat: 48.75, kind: 'city' },
+  { name: 'Port Townsend', lon: -122.76, lat: 48.117, kind: 'city', minZoom: 8.6 },
+  { name: 'Friday Harbor', lon: -123.013, lat: 48.535, kind: 'city', minZoom: 9 },
+  { name: 'Puget Sound', lon: -122.43, lat: 47.74, kind: 'sea' },
+  { name: 'Strait of Juan de Fuca', lon: -123.2, lat: 48.24, kind: 'sea' },
+  { name: 'Haro Strait', lon: -123.21, lat: 48.47, kind: 'water', minZoom: 8.4 },
+  { name: 'Rosario Strait', lon: -122.75, lat: 48.47, kind: 'water', minZoom: 8.8 },
+  { name: 'Admiralty Inlet', lon: -122.66, lat: 48.07, kind: 'water', minZoom: 8.4 },
+  { name: 'Dalco Passage', lon: -122.5, lat: 47.328, kind: 'water', minZoom: 10.5 },
+  { name: 'Colvos Passage', lon: -122.528, lat: 47.44, kind: 'water', minZoom: 10 },
+  { name: 'East Passage', lon: -122.368, lat: 47.415, kind: 'water', minZoom: 10 },
+  { name: 'Hood Canal', lon: -122.92, lat: 47.62, kind: 'water', minZoom: 8.6 },
+  { name: 'Elliott Bay', lon: -122.37, lat: 47.6, kind: 'water', minZoom: 10.5 },
+  { name: 'San Juan Islands', lon: -122.98, lat: 48.62, kind: 'land' },
+  { name: 'Vashon Island', lon: -122.46, lat: 47.42, kind: 'land', minZoom: 9.5 },
+  { name: 'Olympic Mountains', lon: -123.42, lat: 47.78, kind: 'land' },
+];
 
 export function MapView(props: Props) {
   const { observations, connections, selectedId, selectedGroupId, now, onSelect, focusRequest, bottomPadding, onFail } = props;
@@ -123,28 +145,39 @@ export function MapView(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── offline fallback: a fully local style with a cached OSM water outline ──
+  // ── offline fallback: the baked chart without remote tiles ──
   useEffect(() => {
     const map = mapRef.current;
     if (!map || mode !== 'offline') return;
-    let cancelled = false;
-    import('../../data/offline/salish-water.json').then((m) => {
-      if (cancelled || !mapRef.current) return;
-      const water = m.default as unknown as GeoJSON.FeatureCollection;
-      map.setStyle(buildOfflineStyle(water), { diff: false });
-      placeMarkers.current = PLACES.map((p) => {
-        const d = document.createElement('div');
-        d.className = `map-place map-place--${p.kind}`;
-        d.textContent = p.name;
-        return new maplibregl.Marker({ element: d, anchor: 'left', offset: [-2, 0] }).setLngLat([p.lon, p.lat]).addTo(map);
-      });
+    map.setStyle(buildOfflineStyle(), { diff: false });
+  }, [mode]);
+
+  // ── engraved serif labels (HTML, so they can use the editorial typeface) ──
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    placeMarkers.current = CHART_LABELS.map((p) => {
+      const d = document.createElement('div');
+      d.className = `chart-label chart-label--${p.kind}`;
+      d.textContent = p.name;
+      d.dataset.min = String(p.minZoom ?? 0);
+      return new maplibregl.Marker({ element: d, anchor: 'center' }).setLngLat([p.lon, p.lat]).addTo(map);
     });
+    const vis = () => {
+      const z = map.getZoom();
+      for (const m of placeMarkers.current) {
+        const el = m.getElement();
+        el.style.opacity = z >= Number(el.dataset.min) ? '' : '0';
+      }
+    };
+    vis();
+    map.on('zoom', vis);
     return () => {
-      cancelled = true;
+      map.off('zoom', vis);
       placeMarkers.current.forEach((pm) => pm.remove());
       placeMarkers.current = [];
     };
-  }, [mode]);
+  }, []);
 
   // ── markers ──
   useEffect(() => {
@@ -201,14 +234,36 @@ export function MapView(props: Props) {
         properties: { color: POP_COLORS[o.report.population], selected: !!selectedId && o.ids.includes(selectedId) },
         geometry: { type: 'Polygon', coordinates: [circlePolygon(o.report.longitude, o.report.latitude, o.report.precisionRadiusM)] },
       }));
-    const lines: GeoJSON.Feature[] = connections.map((c) => ({
-      type: 'Feature',
-      properties: { color: POP_COLORS[c.population], selected: c.groupId === selectedGroupId },
-      geometry: { type: 'LineString', coordinates: c.coordinates },
-    }));
     (map.getSource('areas') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: areas });
-    (map.getSource('connections') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: lines });
-  }, [observations, connections, selectedId, selectedGroupId, styleVersion]);
+
+    // journeys are drawn in ink: links that newly appear (e.g. during playback) are traced over ~1 s
+    const keyOf = (c: Connection) => `${c.fromId}>${c.toId}`;
+    const fresh = new Set(connections.filter((c) => !drawnRef.current.has(keyOf(c))).map(keyOf));
+    drawnRef.current = new Set(connections.map(keyOf));
+    const animate = fresh.size > 0 && connections.length > fresh.size && !reduced;
+    const build = (f: number): GeoJSON.Feature[] =>
+      connections.map((c) => ({
+        type: 'Feature',
+        properties: { color: POP_COLORS[c.population], selected: c.groupId === selectedGroupId },
+        geometry: { type: 'LineString', coordinates: fresh.has(keyOf(c)) && animate ? partialLine(c.coordinates, f) : c.coordinates },
+      }));
+    const src = map.getSource('connections') as GeoJSONSource | undefined;
+    cancelAnimationFrame(inkRaf.current);
+    if (!animate) {
+      src?.setData({ type: 'FeatureCollection', features: build(1) });
+      return;
+    }
+    const t0 = performance.now();
+    const step = () => {
+      const f = Math.min(1, (performance.now() - t0) / 1100);
+      src?.setData({ type: 'FeatureCollection', features: build(1 - Math.pow(1 - f, 3)) });
+      if (f < 1) inkRaf.current = requestAnimationFrame(step);
+    };
+    step();
+  }, [observations, connections, selectedId, selectedGroupId, styleVersion, reduced]);
+
+  const drawnRef = useRef(new Set<string>());
+  const inkRaf = useRef(0);
 
   // ── bring the selected report into view ──
   useEffect(() => {
@@ -259,7 +314,7 @@ export function MapView(props: Props) {
       <div ref={el} className="mapview__canvas" role="region" aria-label="Map of sighting reports. Use the report list for a full keyboard alternative." />
       {mode === 'offline' && (
         <div className="map-notice" role="status">
-          <strong>Offline map.</strong> Live basemap tiles are unavailable, so Orkin is showing a simplified water outline cached from OpenStreetMap. Report positions are unchanged.
+          <strong>Offline chart.</strong> Live map tiles are unavailable, so Orkin is showing the chart baked into the app: depths, contours and coastline from public data. Report positions are unchanged.
         </div>
       )}
     </div>
@@ -296,4 +351,26 @@ function installDataLayers(map: MLMap) {
       'line-dasharray': [1.2, 2.2],
     },
   }, before);
+}
+
+/** The first fraction f of a polyline, by length. */
+function partialLine(coords: [number, number][], f: number): [number, number][] {
+  if (f >= 1 || coords.length < 2) return coords;
+  const seg: number[] = [];
+  let total = 0;
+  for (let i = 1; i < coords.length; i++) {
+    const d = Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]);
+    seg.push(d);
+    total += d;
+  }
+  let left = Math.max(1e-9, f * total);
+  const out: [number, number][] = [coords[0]];
+  for (let i = 1; i < coords.length; i++) {
+    if (left >= seg[i - 1]) { out.push(coords[i]); left -= seg[i - 1]; continue; }
+    const t = left / seg[i - 1];
+    out.push([coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * t, coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * t]);
+    break;
+  }
+  if (out.length < 2) out.push(coords[0]);
+  return out;
 }

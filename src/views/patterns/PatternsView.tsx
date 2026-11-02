@@ -7,10 +7,10 @@ import { REGIONS, REGION_BY_ID } from '../../data/geography';
 import { POPULATION_LABEL } from '../../lib/labels';
 import { Icon } from '../../components/Icon';
 
-/** Validated categorical palette for charts (dark surface #0a1526): teal / violet / amber. */
-const CHART_COLORS: Record<Population, string> = { 'southern-resident': '#1f9d8d', biggs: '#9070e4', unknown: '#b98a34' };
+/** Validated categorical palette for charts (paper surface #fbf8f2): teal / violet / amber. */
+const CHART_COLORS: Record<Population, string> = { 'southern-resident': '#1f9d8d', biggs: '#9070e4', unknown: '#a87a2a' };
 /** Single-hue sequential ramp, low → high, for the heatmap. */
-const HEAT = ['#1a5c5c', '#22807a', '#3aa999', '#6fcdbf', '#a8ebdf'];
+const HEAT = ['#74bfb1', '#4fa597', '#348a7d', '#236f64', '#185249'];
 const POPS: Population[] = ['southern-resident', 'biggs', 'unknown'];
 type PopFilter = Population | 'all';
 
@@ -168,17 +168,17 @@ export default function PatternsView() {
             <div className="pcard__chart" style={{ height: 260 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthly} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barCategoryGap="22%">
-                  <CartesianGrid vertical={false} stroke="rgba(170,205,230,0.08)" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'rgba(170,205,230,0.2)' }} tick={{ fill: '#a9b9c8', fontSize: 12 }} interval={0} />
-                  <YAxis tickLine={false} axisLine={false} tick={{ fill: '#8fa2b5', fontSize: 11 }} allowDecimals={false} />
-                  <Tooltip cursor={{ fill: 'rgba(134,214,203,0.06)' }} content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} unit="reported sightings" />} />
+                  <CartesianGrid vertical={false} stroke="rgba(60,50,30,0.1)" />
+                  <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'rgba(60,50,30,0.3)' }} tick={{ fill: '#4a4840', fontSize: 12 }} interval={0} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fill: '#6b665c', fontSize: 11 }} allowDecimals={false} />
+                  <Tooltip cursor={{ fill: 'rgba(60,50,30,0.05)' }} content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} unit="reported sightings" />} />
                   {pops.map((p, i) => (
                     <Bar
                       key={p}
                       dataKey={p}
                       stackId="a"
                       fill={CHART_COLORS[p]}
-                      stroke="#0a1526"
+                      stroke="#fbf8f2"
                       strokeWidth={1}
                       radius={i === pops.length - 1 ? [4, 4, 0, 0] : 0}
                       onClick={(d: { payload?: { month?: string } }) => { const m = d?.payload?.month ?? null; setMonth(m === month ? null : m); }}
@@ -215,17 +215,17 @@ export default function PatternsView() {
             <div className="pcard__chart" style={{ height: 300 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byRegion} layout="vertical" margin={{ top: 4, right: 12, bottom: 0, left: 8 }} barCategoryGap="24%">
-                  <CartesianGrid horizontal={false} stroke="rgba(170,205,230,0.08)" />
-                  <XAxis type="number" tickLine={false} axisLine={false} tick={{ fill: '#8fa2b5', fontSize: 11 }} allowDecimals={false} />
-                  <YAxis type="category" dataKey="label" tickLine={false} axisLine={false} width={96} tick={{ fill: '#c3d0dc', fontSize: 12 }} />
-                  <Tooltip cursor={{ fill: 'rgba(134,214,203,0.06)' }} content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} unit="reported sightings" />} />
+                  <CartesianGrid horizontal={false} stroke="rgba(60,50,30,0.1)" />
+                  <XAxis type="number" tickLine={false} axisLine={false} tick={{ fill: '#6b665c', fontSize: 11 }} allowDecimals={false} />
+                  <YAxis type="category" dataKey="label" tickLine={false} axisLine={false} width={96} tick={{ fill: '#2b2f37', fontSize: 12 }} />
+                  <Tooltip cursor={{ fill: 'rgba(60,50,30,0.05)' }} content={(p) => <ChartTooltip {...(p as TooltipContentProps<number, string>)} unit="reported sightings" />} />
                   {pops.map((p, i) => (
                     <Bar
                       key={p}
                       dataKey={p}
                       stackId="r"
                       fill={CHART_COLORS[p]}
-                      stroke="#0a1526"
+                      stroke="#fbf8f2"
                       strokeWidth={1}
                       radius={i === pops.length - 1 ? [0, 4, 4, 0] : 0}
                       onClick={(d: { payload?: { region?: RegionId } }) => { const r = d?.payload?.region ?? null; setRegion(r === region ? null : r); }}
@@ -258,7 +258,7 @@ export default function PatternsView() {
             <p className="pcard__takeaway" aria-live="polite">
               {focusCell
                 ? <><strong>{heat.cells.get(`${focusCell.r}|${focusCell.m}`) ?? 0}</strong> reported sightings · {REGION_BY_ID[focusCell.r].name} · {monthLong(focusCell.m)}</>
-                : 'Lighter cells mean more reports. Select a cell to set both region and month.'}
+                : 'Darker cells mean more reports. Select a cell to set both region and month.'}
             </p>
             <div className="heat" role="grid" aria-label={`Reported sightings by region and month, ${popWord}`}>
               <div className="heat__row heat__row--head" role="row">
@@ -279,7 +279,7 @@ export default function PatternsView() {
                         key={m}
                         role="gridcell"
                         className={`heat__cell${on ? ' is-on' : ''}${(region && region !== reg.id) || (month && month !== m) ? ' is-dim' : ''}`}
-                        style={{ background: lvl < 0 ? 'rgba(170,205,230,0.04)' : HEAT[lvl] }}
+                        style={{ background: lvl < 0 ? 'rgba(60,50,30,0.05)' : HEAT[lvl] }}
                         aria-label={`${reg.name}, ${monthLong(m)}: ${v} reported sightings`}
                         aria-selected={region === reg.id && month === m}
                         onPointerEnter={() => setHeatFocus({ r: reg.id, m })}
@@ -299,7 +299,7 @@ export default function PatternsView() {
             </div>
             <div className="heat__scale" aria-hidden="true">
               <span>Fewer</span>
-              <span className="heat__swatch" style={{ background: 'rgba(170,205,230,0.04)' }} />
+              <span className="heat__swatch" style={{ background: 'rgba(60,50,30,0.05)' }} />
               {HEAT.map((c) => <span key={c} className="heat__swatch" style={{ background: c }} />)}
               <span>More reports</span>
             </div>

@@ -143,6 +143,14 @@ export default function ChartView() {
             <FilterBar />
           </div>
         )}
+        <svg className="compass-rose" viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="44" fill="none" stroke="#6d5a3c" strokeWidth="0.6" />
+          <circle r="38" fill="none" stroke="#6d5a3c" strokeWidth="0.4" strokeDasharray="1 2" />
+          <path d="M0 -46 L5 0 L0 46 L-5 0 Z" fill="#1f2a37" opacity="0.85" />
+          <path d="M-46 0 L0 5 L46 0 L0 -5 Z" fill="#6d5a3c" opacity="0.6" />
+          <path d="M0 -46 L5 0 L0 0 Z" fill="#f1ebdf" />
+          <text y="-36" textAnchor="middle" fontFamily="Cormorant Garamond, serif" fontSize="11" fill="#1f2a37" fontWeight="600" dy="-12">N</text>
+        </svg>
         <div className="explore__mapfoot">
           <Legend />
           {!mapFailure && regionJump}
