@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three/webgpu';
-import type { ShorelineScene, ShoreManifest } from '../../shoreline/ShorelineScene';
+import type { Panorama, PanoManifest } from '../../shoreline/panorama/Panorama';
 import { useStore } from '../../state/store';
 import { hasWebGL, useIsMobile, usePageVisible, useReducedMotion } from '../../hooks/media';
 import { DIRECTION_DEG, isAreaPrecision } from '../../lib/labels';
@@ -12,30 +11,28 @@ import { LightRibbon } from './LightRibbon';
 import { StorySheet } from './StorySheet';
 import { VantagePicker } from './VantagePicker';
 
-const POP_TINT: Record<string, THREE.Color> = {
-  'southern-resident': new THREE.Color(0.55, 0.95, 0.88),
-  biggs: new THREE.Color(0.92, 0.84, 1.0),
-  unknown: new THREE.Color(0.95, 0.93, 0.88),
+const POP_TINT: Record<string, [number, number, number]> = {
+  'southern-resident': [0.62, 0.95, 0.88],
+  biggs: [0.9, 0.84, 1.0],
+  unknown: [0.96, 0.94, 0.88],
 };
 
-let manifestPromise: Promise<ShoreManifest> | null = null;
+let manifestPromise: Promise<PanoManifest> | null = null;
 const loadManifest = () => (manifestPromise ??= fetch(`${import.meta.env.BASE_URL}shoreline/manifest.json`).then((r) => r.json()));
 
 export function ShorelineView() {
   const { state, dispatch, visible, setView } = useStore();
   const host = useRef<HTMLDivElement>(null);
   const pinsRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<ShorelineScene | null>(null);
-  const [manifest, setManifest] = useState<ShoreManifest | null>(null);
+  const sceneRef = useRef<Panorama | null>(null);
+  const [manifest, setManifest] = useState<PanoManifest | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() => (hasWebGL() ? 'loading' : 'failed'));
   const [progress, setProgress] = useState({ f: 0, label: 'Walking down to the water' });
   const [heading, setHeading] = useState(8);
   const [hfov, setHfov] = useState(80);
   const [sunAlt, setSunAlt] = useState(12);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [painted, setPainted] = useState(() => {
-    try { return localStorage.getItem('orkin.painted') !== '0'; } catch { return true; }
-  });
+  const [weather, setWeather] = useState('');
   const reduced = useReducedMotion();
   const pageVisible = usePageVisible();
   const mobile = useIsMobile();
@@ -58,9 +55,9 @@ export function ShorelineView() {
     let cancelled = false;
     let ro: ResizeObserver | null = null;
     setStatus('loading');
-    import('../../shoreline/ShorelineScene')
-      .then(async ({ ShorelineScene }) => {
-        const scene = new ShorelineScene(el, {
+    import('../../shoreline/panorama/Panorama')
+      .then(async ({ Panorama }) => {
+        const scene = new Panorama(el, {
           lowPower: Math.min(window.innerWidth, window.innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 4,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           onProgress: (f, label) => !cancelled && setProgress({ f, label }),
@@ -70,7 +67,7 @@ export function ShorelineView() {
         sceneRef.current = scene;
         ro = new ResizeObserver(() => scene.resize());
         ro.observe(el);
-        scene.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        scene.canvas.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
           setStatus('failed');
         });
@@ -89,18 +86,13 @@ export function ShorelineView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, vantage?.id]);
 
-  // ── painted plate or photographic rendering ──
-  useEffect(() => {
-    sceneRef.current?.setPainted(painted);
-    try { localStorage.setItem('orkin.painted', painted ? '1' : '0'); } catch { /* storage unavailable */ }
-  }, [painted, status]);
-
   // ── time of day follows the demo clock (drag the light) ──
   useEffect(() => {
     const s = sceneRef.current;
     if (!s || status !== 'ready') return;
     s.setTime(state.cursor);
-    setSunAlt(s.sky.sunAlt);
+    setSunAlt(s.sunAlt);
+    setWeather(s.weather.label);
   }, [state.cursor, status]);
 
   // ── run only when visible; still frames for reduced motion ──
@@ -115,19 +107,20 @@ export function ShorelineView() {
   useEffect(() => {
     const s = sceneRef.current;
     if (!s || status !== 'ready') return;
-    s.areas.set(
+    s.setAreas(
       reports
         .filter((r) => r.distance < 30_000)
         .map((r) => ({
           id: r.report.id,
-          position: s.toWorld(r.report.latitude, r.report.longitude),
+          lat: r.report.latitude,
+          lon: r.report.longitude,
           radius: isAreaPrecision(r.report.locationPrecision, r.report.precisionRadiusM) ? r.report.precisionRadiusM * 0.85 : Math.max(70, r.distance * 0.03),
           color: POP_TINT[r.report.population],
         })),
     );
     for (const r of reports) {
       const recency = r.ageMs < 2 * 3_600_000 ? 1 : r.ageMs < 12 * 3_600_000 ? 0.7 : 0.45;
-      s.areas.setState(r.report.id, !!selected && selected.report.id === r.report.id, recency);
+      s.setAreaState(r.report.id, !!selected && selected.report.id === r.report.id, recency);
     }
     if (reduced) s.render();
   }, [reports, selected, status, reduced]);
@@ -138,14 +131,15 @@ export function ShorelineView() {
     if (!s || status !== 'ready') return;
     if (state.binocular && selected) {
       const r = selected.report;
-      const at = s.toWorld(r.latitude, r.longitude);
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
-      s.pod.show(at, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      const fov = Math.max(1.6, Math.min(16, (2 * Math.atan(95 / 2 / selected.distance) * 180) / Math.PI / (s.camera.aspect > 1 ? s.camera.aspect : 1)));
-      s.look(selected.bearing, fov, -0.25);
+      s.showPod(r.latitude, r.longitude, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
+      // frame roughly 50 m of water around the pod, the whales just below centre
+      const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(48 / 2 / selected.distance) * 180) / Math.PI));
+      const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
+      s.look(selected.bearing, hfov, waterEl + hfov * 0.08);
     } else {
-      s.pod.hide();
-      if (s.fov < 40) s.look(s.heading, 52, -1.4);
+      s.hidePod();
+      if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 1.5);
     }
     if (reduced) void s.renderStill();
   }, [state.binocular, selected, status, reduced]);
@@ -174,7 +168,7 @@ export function ShorelineView() {
     for (const el of Array.from(root.children) as HTMLElement[]) {
       const r = list.find((x) => x.report.id === el.dataset.id);
       if (!r || r.distance > 30_000) { el.style.opacity = '0'; continue; }
-      const p = s.project(s.toWorld(r.report.latitude, r.report.longitude, 0.5));
+      const p = s.project(r.report.latitude, r.report.longitude, 0.5);
       const w = root.clientWidth, h = root.clientHeight;
       const on = p.visible && p.x > -60 && p.x < w + 60 && p.y > 40 && p.y < h - 40;
       el.style.opacity = on ? '' : '0';
@@ -194,7 +188,7 @@ export function ShorelineView() {
     if (now - lastUi.current > 90) {
       lastUi.current = now;
       setHeading(s.heading);
-      setHfov((2 * Math.atan(Math.tan((s.camera.fov * Math.PI) / 360) * s.camera.aspect) * 180) / Math.PI);
+      setHfov(s.hfov);
     }
   }, []);
   useEffect(() => {
@@ -228,8 +222,8 @@ export function ShorelineView() {
       return;
     }
     if (e.pointerId !== drag.current.id) return;
-    const k = (s.camera.fov / 52) * 0.0042;
-    s.nudge(-(e.clientX - drag.current.x) * k, (e.clientY - drag.current.y) * k * 0.6);
+    const k = s.hfov / Math.max(1, (e.currentTarget as HTMLElement).clientWidth);
+    s.nudge(-(e.clientX - drag.current.x) * k, (e.clientY - drag.current.y) * k);
     drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     pinch.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     place();
@@ -245,10 +239,10 @@ export function ShorelineView() {
     const s = sceneRef.current;
     if (!s) return;
     const map: Record<string, () => void> = {
-      ArrowLeft: () => s.nudge(-0.08, 0),
-      ArrowRight: () => s.nudge(0.08, 0),
-      ArrowUp: () => s.nudge(0, -0.04),
-      ArrowDown: () => s.nudge(0, 0.04),
+      ArrowLeft: () => s.nudge(-5, 0),
+      ArrowRight: () => s.nudge(5, 0),
+      ArrowUp: () => s.nudge(0, 1.5),
+      ArrowDown: () => s.nudge(0, -1.5),
       '+': () => s.zoomBy(0.8),
       '=': () => s.zoomBy(0.8),
       '-': () => s.zoomBy(1.25),
@@ -282,8 +276,8 @@ export function ShorelineView() {
       <main id="main" className="shore shore--failed">
         <div className="shore-fail">
           <p className="eyebrow">Shoreline</p>
-          <h1 className="serif">The view from the beach needs 3D graphics.</h1>
-          <p>Your browser couldn’t start WebGPU or WebGL here. Every report is still available on the chart.</p>
+          <h1 className="serif">The view from the beach needs WebGL 2.</h1>
+          <p>Your browser couldn’t start WebGL 2 here, so the painted view can’t be drawn. Every report is still available on the chart.</p>
           <button className="btn btn--primary" onClick={() => setView('chart')}>Open the chart</button>
         </div>
       </main>
@@ -377,10 +371,11 @@ export function ShorelineView() {
           />
         )}
         <LightRibbon phase={phase} sunAlt={sunAlt}>
-          <div className="look-toggle" role="radiogroup" aria-label="Rendering style">
-            <button role="radio" aria-checked={painted} onClick={() => setPainted(true)}>Painted</button>
-            <button role="radio" aria-checked={!painted} onClick={() => setPainted(false)}>Photographic</button>
-          </div>
+          {weather && (
+            <span className="light__wx" title="The weather is an illustrative sequence for the demo week, not an observation.">
+              {weather} <span className="light__wx-tag">illustrative sky</span>
+            </span>
+          )}
         </LightRibbon>
       </div>
 

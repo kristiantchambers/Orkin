@@ -1,0 +1,585 @@
+/**
+ * The shoreline as a layered illustration. Every pixel is painted analytically
+ * from the baked ridgeline profiles (real terrain, real distances), the real
+ * sun and moon, and the illustrative weather: sky and clouds, land layers with
+ * atmospheric perspective and conifer treelines, water that mirrors the land
+ * and sky through ripples, glitter paths, shore wash, report areas and (only
+ * in the labelled artistic impression) surfacing orcas.
+ */
+export const VERT = /* glsl */ `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+export const FRAG = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+
+uniform usampler2D uProfile;
+uniform sampler2D uNormals;
+uniform vec2 uRes;
+uniform float uYaw, uPitch, uHfov, uTime, uEye, uExag;
+uniform int uDbg;
+uniform float uBands[10];
+uniform vec3 uSun;          // az, alt, visibility
+uniform vec4 uMoon;         // az, alt, illuminated fraction, visibility
+uniform float uDay, uCover, uMist, uHaze;
+uniform vec3 uZenith, uHorizon, uHazeSun, uHazeAway, uSunGlow, uForest, uOpen, uWater, uCloudLit, uCloudDark, uBeach;
+uniform vec4 uArea[12];     // az, dist, radius, emphasis
+uniform vec4 uAreaCol[12];
+uniform int uAreaN;
+uniform vec4 uOrca[6];      // az, dist, surfacing 0–1, blow 0–1
+uniform vec4 uOrcaB[6];     // heading rel. to view (deg), size, tall fin, ring age
+uniform int uOrcaN;
+
+out vec4 fragColor;
+
+const int N = 14400;
+const float RE = 7323000.0;
+const float LOGMAX = 12.899219826;
+const float PI = 3.14159265;
+float DPP; // degrees per pixel
+float LSTRETCH = 1.0;
+vec3 SUND;
+
+// ───────────── noise ─────────────
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+float fbm3(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s / 0.875; }
+
+vec3 dirOf(float az, float el) { float a = radians(az), e = radians(el); return vec3(sin(a) * cos(e), sin(e), cos(a) * cos(e)); }
+float angDist(float a, float b) { return abs(mod(a - b + 540.0, 360.0) - 180.0); }
+float exagAt(float d) { return 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d); }
+float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
+
+// ───────────── ridgeline profiles ─────────────
+struct L { bool has; float top; float dmin; float dtop; float forest; float urban; vec2 n; };
+uvec4 pf(int b, int i) { i = ((i % N) + N) % N; return texelFetch(uProfile, ivec2(i % 3600, b * 4 + i / 3600), 0); }
+float decA(uint v) { return float(v) / 65535.0 * 60.0 - 45.0; }
+float decD(uint v) { return exp(float(v) / 65534.0 * LOGMAX); }
+L fromS(uvec4 s) { L l; l.has = true; l.top = decA(s.x); l.dmin = decD(s.y); l.dtop = decD(s.z); l.forest = float(s.w >> 8u) / 255.0; l.urban = float(s.w & 255u) / 255.0; return l; }
+vec2 nrm(int b, int i) { i = ((i % N) + N) % N; return texelFetch(uNormals, ivec2(i % 3600, b * 4 + i / 3600), 0).xy * 2.0 - 1.0; }
+L layer(int b, float az) {
+  float f = mod(az, 360.0) / 360.0 * float(N);
+  int i0 = int(floor(f)); float t = fract(f);
+  uvec4 a = pf(b, i0), c = pf(b, i0 + 1);
+  bool ha = a.x > 0u, hc = c.x > 0u;
+  L l; l.has = false;
+  if (!ha && !hc) return l;
+  if (ha && hc) {
+    L A = fromS(a), C = fromS(c);
+    l = A;
+    l.top = mix(A.top, C.top, t); l.dmin = mix(A.dmin, C.dmin, t); l.dtop = mix(A.dtop, C.dtop, t);
+    l.forest = mix(A.forest, C.forest, t); l.urban = mix(A.urban, C.urban, t);
+    l.n = mix(nrm(b, i0), nrm(b, i0 + 1), t);
+    return l;
+  }
+  // an island's end: slope the ridge down to the water over one sample
+  L S = fromS(ha ? a : c);
+  float k = ha ? t : 1.0 - t;
+  S.top = mix(S.top, waterEl(S.dmin) - 0.002, smoothstep(0.0, 1.0, k));
+  S.n = nrm(b, ha ? i0 : i0 + 1);
+  return S;
+}
+
+// Canopy above a forested ridgeline (bare-earth DEM + forest from the imagery), in metres at the
+// ridge's distance: overlapping conifer crowns with branch tiers and the odd emergent spire, falling
+// back to a soft ragged band when a pixel spans more than a few crowns.
+float crownH(float x, float seed, float forest) {
+  float cell = 5.5;
+  float c0 = floor(x / cell);
+  float h = 0.0;
+  for (int k = -2; k <= 2; k++) {
+    float c = c0 + float(k);
+    float r1 = hash12(vec2(c, seed)), r2 = hash12(vec2(c, seed + 3.3)), r3 = hash12(vec2(c, seed + 7.1));
+    if (r3 > forest * 1.3 + 0.05) continue;
+    float cx = (c + 0.2 + 0.6 * r1) * cell;
+    float th = 24.0 + 14.0 * r2 + (r1 > 0.9 ? 12.0 : 0.0);
+    float hw = th * (0.2 + 0.08 * r3);
+    float u = abs(x - cx) / hw;
+    if (u >= 1.0) continue;
+    // a spire: concave near the tip, branch tiers as small notches
+    float prof = th * pow(1.0 - u, 1.35);
+    prof -= th * 0.035 * fract(prof / th * 6.0 + r2) * (1.0 - u);
+    // branch clumps: irregular, drooping edges rather than a perfect cone
+    prof *= 0.86 + 0.28 * vnoise(vec2(x * 1.7, c * 3.1 + seed));
+    h = max(h, prof);
+  }
+  return h;
+}
+float canopy(float xm, float seed, float forest, float mpp) {
+  float fine = crownH(xm, seed, forest);
+  float coarse = forest * (26.0 + 8.0 * vnoise(vec2(xm / 25.0, seed)) + 6.0 * vnoise(vec2(xm / 7.0, seed + 2.0)));
+  return mix(fine, coarse, smoothstep(1.2, 3.5, mpp));
+}
+
+float treeRidge(L l) { return (l.forest < 0.12 || l.dtop > 22000.0) ? 0.0 : degrees(52.0 / l.dtop); }
+
+int hitLand(float az, float el, float minD, out L l, out float bot, out float top) {
+  float dh = sqrt(2.0 * uEye * RE);
+  for (int b = 0; b < 9; b++) {
+    if (uBands[b + 1] <= minD) continue;
+    L x = layer(b, az);
+    if (!x.has) continue;
+    float dm = max(x.dmin, minD);
+    // past the sea horizon the waterline is hidden by the curve of the Earth
+    float bt = (b == 0 && minD < 1.0) ? -90.0 : (dm > dh ? -degrees(sqrt(2.0 * uEye / RE)) : waterEl(dm));
+    float wl = waterEl(x.dtop);
+    float tp = wl + (x.top - wl) * exagAt(x.dtop);
+    if (el < bt) continue;
+    float tr = treeRidge(x);
+    float hm = 0.0;
+    if (tr > 0.0 && el <= tp + tr) {
+      float mpp = radians(DPP) * x.dtop;                 // metres per pixel at the ridge
+      float xm = radians(mod(az, 360.0)) * x.dtop;
+      hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), mpp);
+    }
+    if (el <= tp + degrees(hm / x.dtop)) { l = x; bot = bt; top = tp + degrees(hm / x.dtop); return b; }
+  }
+  return -1;
+}
+
+vec3 hazeCol(float az, float el) {
+  float s = max(0.0, dot(dirOf(az, max(el, 0.0)), SUND));
+  return mix(uHazeAway, uHazeSun, pow(s, 5.0) * smoothstep(-6.0, 2.0, uSun.y));
+}
+
+// low mist banks: dense on the water, thinning upward over tens of metres, patchy along the shore
+float mistAt(float az, float hAbove, float d) {
+  if (uMist < 0.01) return 0.0;
+  float patchy = 0.45 + 0.9 * fbm3(vec2(mod(az, 360.0) / 7.0, 2.0) + vec2(uTime * 0.003, 0.0));
+  float H = 14.0 + 34.0 * patchy;
+  float dens = uMist * exp(-max(hAbove, 0.0) / H) * smoothstep(120.0, 2600.0, d) * (0.5 + 0.6 * patchy);
+  return clamp(dens * 1.25, 0.0, 0.97);
+}
+vec3 mistCol(float az) { return mix(hazeCol(az, 0.5), uHorizon, 0.35) * mix(0.8, 1.04, uDay); }
+
+// ───────────── sky ─────────────
+vec3 skyBase(float az, float el) {
+  float h = max(el, 0.0);
+  vec3 c = mix(uHorizon, uZenith, pow(clamp(h / 55.0, 0.0, 1.0), 0.55));
+  vec3 d = dirOf(az, el);
+  float s = max(0.0, dot(d, SUND));
+  float lowSun = smoothstep(30.0, 0.0, uSun.y) * smoothstep(-9.0, -1.0, uSun.y);
+  // the warm side of the sky near the horizon
+  c = mix(c, uHazeSun, pow(s, 3.0) * exp(-h / 9.0) * (0.35 + 0.55 * lowSun));
+  c += uSunGlow * (pow(s, 40.0) * 0.9 + pow(s, 6.0) * 0.35) * uSun.z;
+  // the opposite horizon picks up a little pink at dusk (belt of Venus)
+  float anti = max(0.0, -dot(d.xz, normalize(SUND.xz + 1e-4)));
+  c += vec3(0.22, 0.1, 0.12) * anti * exp(-h / 7.0) * smoothstep(-6.0, -1.0, uSun.y) * smoothstep(4.0, -0.5, uSun.y) * (1.0 - uCover);
+  return c;
+}
+
+// Gouache clouds: puffy shapes from billowed noise, lit in three flat tones (shadow, body, lit edge)
+// with crisp edges, so they read as painted rather than simulated.
+float billow(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * (1.0 - abs(vnoise(p) * 2.0 - 1.0)); p = p * 2.07 + vec2(11.3, 5.9); a *= 0.5; }
+  return s;
+}
+float cloudN(vec2 q) {
+  // big masses from low-frequency noise; billows only shape their edges
+  return fbm3(q * 0.28 + 3.0) * 0.78 + billow(q * 0.9) * 0.3;
+}
+vec4 clouds(vec3 d, float h, bool soft) {
+  if (d.y < 0.003) return vec4(0.0);
+  vec2 p = d.xz / (d.y + 0.11);
+  vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
+  vec2 q = p * vec2(0.8, 1.25) + drift;
+  float n = cloudN(q);
+  float thr = mix(0.66, 0.4, uCover);
+  float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
+  float c = smoothstep(thr, thr + 0.015 + px + (soft ? 0.06 : 0.0) + 0.12 * uCover * uCover, n);
+  // light from smoother structure: thinner toward the sun and the zenith = lit
+  vec2 toSun = normalize(SUND.xz + 1e-4) * 0.12;
+  vec2 up = -normalize(d.xz + 1e-4) * 0.1;
+  float m0 = fbm3(q * 0.28 + 3.0);
+  float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 0.8, 0.0, 1.0);
+  float w = soft ? 0.12 : 0.025;
+  float t1 = smoothstep(0.36 - w, 0.36 + w, L), t2 = smoothstep(0.62 - w, 0.62 + w, L);
+  vec3 body = mix(uCloudDark, uCloudLit, 0.55);
+  vec3 col = mix(uCloudDark, body, t1);
+  col = mix(col, uCloudLit, t2);
+  col = mix(col, mix(uCloudDark, uCloudLit, 0.5), smoothstep(0.7, 1.0, uCover) * 0.75);
+  float s = max(0.0, dot(d, SUND));
+  col += uSunGlow * pow(s, 8.0) * 1.6 * uSun.z * (1.0 - smoothstep(0.3, 0.9, c));
+  float fade = smoothstep(0.003, 0.06, d.y);
+  return vec4(col, c * fade * mix(0.97, 1.0, uCover) * (soft ? 0.85 : 1.0));
+}
+
+vec3 sky(float az, float el, bool reflected) {
+  vec3 d = dirOf(az, el);
+  vec3 c = skyBase(az, el);
+  float night = 1.0 - uDay;
+  // stars
+  if (night > 0.05 && el > 0.5) {
+    vec2 g = vec2(mod(az, 360.0), el) / 0.32;
+    vec2 cell = floor(g);
+    float r = hash12(cell);
+    if (r > 0.975) {
+      vec2 sp = cell + vec2(hash12(cell + 3.1), hash12(cell + 7.7));
+      float dd = length((g - sp) * 0.32 / DPP);
+      float tw = 0.75 + 0.25 * sin(uTime * (1.5 + r * 3.0) + r * 50.0);
+      c += vec3(0.85, 0.9, 1.0) * smoothstep(1.3, 0.2, dd) * night * night * (r - 0.975) * 40.0 * tw * (1.0 - uCover);
+    }
+  }
+  // moon with its phase
+  if (uMoon.w > 0.0) {
+    vec2 m = vec2(mod(az - uMoon.x + 540.0, 360.0) - 180.0, el - uMoon.y);
+    float rad = 0.42;
+    float r = length(m) / rad;
+    vec2 sv = vec2(mod(uSun.x - uMoon.x + 540.0, 360.0) - 180.0, uSun.y - uMoon.y);
+    vec2 s2 = length(sv) > 1e-3 ? normalize(sv) : vec2(1, 0);
+    float phi = acos(clamp(2.0 * uMoon.z - 1.0, -1.0, 1.0));
+    if (r < 1.0) {
+      vec2 xy = m / rad;
+      vec3 nrm = vec3(xy, sqrt(max(0.0, 1.0 - r * r)));
+      vec3 Ld = vec3(s2 * sin(phi), cos(phi));
+      float lit = smoothstep(-0.05, 0.1, dot(nrm, Ld));
+      float mare = 0.86 + 0.14 * fbm(xy * 2.5 + 3.0);
+      vec3 mc = mix(c * 1.05 + vec3(0.02, 0.025, 0.04), vec3(0.98, 0.96, 0.9) * mare, lit);
+      c = mix(c, mc, smoothstep(1.0, 0.9, r) * uMoon.w);
+    }
+    c += vec3(0.6, 0.66, 0.8) * exp(-max(r - 1.0, 0.0) * 1.6) * 0.08 * uMoon.z * uMoon.w * night * (r > 1.0 ? 1.0 : 0.0);
+  }
+  // sun disc
+  float sa = degrees(acos(clamp(dot(d, SUND), -1.0, 1.0)));
+  if (uSun.y > -1.0) {
+    vec3 disc = mix(vec3(1.0, 0.62, 0.36), vec3(1.0, 0.97, 0.88), smoothstep(0.0, 12.0, uSun.y));
+    c = mix(c, disc * (reflected ? 1.0 : 1.08), smoothstep(0.36, 0.28, sa) * (1.0 - smoothstep(0.75, 1.0, uCover)));
+  }
+  vec4 cl = clouds(d, el, reflected);
+  c = mix(c, cl.rgb, cl.a);
+  // mist and haze sit low on the horizon
+  float hazeBand = exp(-max(el, 0.0) / 2.2) * uHaze * 0.25;
+  c = mix(c, hazeCol(az, el) * 1.04, clamp(hazeBand, 0.0, 0.9));
+  c = mix(c, mistCol(az), mistAt(az, radians(max(el, 0.0)) * 3200.0, 3200.0));
+  return c;
+}
+
+// ───────────── land ─────────────
+vec3 landCol(int b, L l, float az, float el, float bot, float top) {
+  float span = max(top - bot, 1e-4);
+  float v = clamp((el - bot) / span, 0.0, 1.0);
+  float d = mix(l.dmin, l.dtop, v);
+  float fk = smoothstep(0.1, 0.6, l.forest);
+  vec3 base = mix(uOpen, uForest, fk);
+  // real hillside shading: the visible face's surface normal against the real sun
+  vec3 Nn = vec3(l.n.x, sqrt(max(0.05, 1.0 - dot(l.n, l.n))), l.n.y);
+  float lam = dot(normalize(Nn), SUND);
+  float face = 0.5 - 0.5 * cos(radians(az - uSun.x));
+  float sunUp = smoothstep(-2.0, 6.0, uSun.y) * (1.0 - smoothstep(0.6, 1.0, uCover) * 0.85);
+  float lit = clamp(lam * 1.3 + 0.35, 0.0, 1.0) * mix(0.55, 1.0, face);
+  // canopy dabs on near forest: each crown lit on its sunward shoulder
+  float pxm = radians(DPP) * d;
+  float sunSide = sin(radians(uSun.x - az)) > 0.0 ? 1.0 : -1.0;
+  float dab = 0.5;
+  if (fk > 0.05 && pxm < 3.0) {
+    // clumps of crowns, each lit on its sunward shoulder; cells shrink with foreshortening
+    float fore = clamp(exagAt(d) * 0.55, 0.4, 1.0);
+    float D = l.dtop;   // one distance per column, so the texture doesn't shear down the face
+    vec2 q = vec2(radians(mod(az, 360.0)) * D / 5.5, radians(el - waterEl(D)) * D / (3.6 * fore * exagAt(D)));
+    vec2 i = floor(q), f = fract(q);
+    float md = 9.0; vec2 mv = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 pnt = o + 0.15 + 0.7 * vec2(hash12(i + o), hash12(i + o + 4.7));
+      vec2 dv = f - pnt;
+      float dd = dot(dv, dv);
+      if (dd < md) { md = dd; mv = dv; }
+    }
+    float shoulder = dot(normalize(-mv + 1e-4), normalize(vec2(sunSide * 0.6, 0.8)));
+    float aa = (1.0 - smoothstep(0.5, 2.6, pxm)) * mix(0.45, 1.0, smoothstep(0.12, 0.5, pxm));
+    dab = mix(0.5, 0.47 + 0.2 * shoulder * (1.0 - smoothstep(0.12, 0.5, md)) - 0.14 * smoothstep(0.3, 0.6, md), fk * aa);
+  } else {
+    float st = vnoise(vec2(mod(az, 360.0) / max(degrees(6.0 / d), DPP * 1.5), el / max(degrees(9.0 / d), DPP * 1.5)));
+    dab = 0.5 + (st - 0.5) * 0.5 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
+  }
+  float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
+  float golden = smoothstep(24.0, 3.0, uSun.y);
+  vec3 shade = base * vec3(0.62, 0.68, 0.8);
+  vec3 sunlit = base * mix(vec3(1.45, 1.42, 1.25), vec3(2.1, 1.7, 1.05), golden);
+  base = mix(base * 0.95, mix(shade, sunlit, light), sunUp);
+  // brighter tops, deeper feet
+  base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
+  // aerial perspective
+  float k = (0.55 + uHaze * 1.3 + uCover * 0.3) / 26000.0;
+  float f = 1.0 - exp(-d * k);
+  f = mix(f, 1.0, 0.0);
+  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, 0.96));
+  // low mist pooling against the water, most on mornings in the plan
+  float hAbove = radians(el - waterEl(d)) * d / exagAt(d);
+  c = mix(c, mistCol(az), mistAt(az, hAbove, d));
+  // pigment edge along each ridgeline
+  float edge = 1.0 - smoothstep(0.0, DPP * 2.2, top - el);
+  c *= 1.0 - edge * 0.2 * (1.0 - f) ;
+  // night: town lights near the waterline where the imagery is built-up
+  float night = smoothstep(0.35, 0.95, 1.0 - uDay);
+  if (night > 0.0 && l.urban > 0.04 && d < 45000.0) {
+    float cw = max(degrees(28.0 / d), DPP * 2.5);
+    float ch = max(degrees(7.0 / d) * exagAt(d), DPP * 2.5);
+    vec2 g = vec2(mod(az, 360.0) / cw, (el - bot) / (ch * LSTRETCH));
+    vec2 cell = floor(g);
+    float r = hash12(cell + float(b) * 13.0);
+    if (cell.y >= 0.0 && cell.y < 3.0 && r > 1.0 - l.urban * 0.55 * (1.0 - cell.y * 0.25)) {
+      vec2 sp = cell + 0.5 + (vec2(hash12(cell + 1.3), hash12(cell + 9.1)) - 0.5) * 0.7;
+      vec2 dd = (g - sp) * vec2(cw, ch) / DPP / vec2(1.0, LSTRETCH);
+      float glow = exp(-dot(dd, dd) / 1.1) + exp(-dot(dd, dd) / 9.0) * 0.18;
+      vec3 lc = mix(vec3(1.0, 0.76, 0.42), vec3(0.85, 0.9, 1.0), step(0.8, hash12(cell + 4.0)));
+      c += lc * glow * night * (0.6 + 0.4 * hash12(cell + 2.0));
+    }
+  }
+  return c;
+}
+
+vec3 beachCol(float az, float el, vec3 c, float bot) {
+  if (el >= -0.3) return c;
+  float gd = uEye / tan(radians(-el));
+  vec2 gp = vec2(radians(mod(az, 360.0)) * gd, gd);
+  float foot = max(radians(DPP) * gd, gd * gd * radians(DPP) / uEye);
+  // gravel: a warm grey wash with darker wet stones toward the water
+  float wash = fbm3(gp / vec2(3.0, 1.2));
+  vec3 g = uBeach * (0.82 + 0.3 * wash);
+  // stones, only where a pixel can resolve them (anti-aliased by footprint)
+  vec2 q = gp / 0.16;
+  vec2 i = floor(q), f = fract(q);
+  float md = 1.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y));
+    vec2 p = o + vec2(hash12(i + o), hash12(i + o + 5.3)) * 0.8 + 0.1;
+    float dd = length(p - f);
+    if (dd < md) { md = dd; id = hash12(i + o + 2.0); }
+  }
+  float res = 1.0 - smoothstep(0.03, 0.08, foot);
+  float edgeW = clamp(foot / 0.16, 0.05, 0.5);
+  vec3 stone = uBeach * (0.65 + 0.6 * id);
+  vec3 peb = mix(stone, uBeach * 0.45, smoothstep(0.5 - edgeW, 0.5 + edgeW, md));
+  g = mix(g, peb, res * 0.85);
+  // driftwood: a few pale logs lying along the beach
+  float lane = floor(gd / 2.2);
+  float lr = hash12(vec2(lane, 9.0));
+  if (lr > 0.72 && gd < 40.0) {
+    float lx = gp.x - (hash12(vec2(lane, 3.0)) - 0.5) * 60.0;
+    float len = 3.0 + 6.0 * hash12(vec2(lane, 5.0));
+    float ly = abs(fract(gd / 2.2) - 0.5) * 2.2;
+    float rad = 0.18 + 0.15 * hash12(vec2(lane, 7.0));
+    if (abs(lx) < len && ly < rad) g = mix(g, vec3(0.78, 0.74, 0.66) * (0.55 + 0.5 * uDay) * mix(1.0, 0.7, smoothstep(0.0, rad, ly)), smoothstep(len, len - 0.3, abs(lx)));
+  }
+  float sunUp = smoothstep(-2.0, 6.0, uSun.y);
+  g *= mix(0.55, 1.0, uDay) * mix(1.0, 1.15, sunUp * smoothstep(25.0, 3.0, uSun.y));
+  return mix(c, g, 0.9);
+}
+
+// ───────────── orcas (artistic impression only) ─────────────
+// returns rgba of whales/blows at this direction; mirror = draw the reflection
+vec4 orcas(float az, float el, bool mirror) {
+  vec4 acc = vec4(0.0);
+  for (int i = 0; i < 6; i++) {
+    if (i >= uOrcaN) break;
+    vec4 o = uOrca[i]; vec4 ob = uOrcaB[i];
+    float d = o.y;
+    float x = radians(mod(az - o.x + 540.0, 360.0) - 180.0) * d;
+    float wy = waterEl(d);
+    float y = radians(el - wy) * d;
+    float mpp = radians(DPP) * d;
+    float size = ob.y;
+    if (mirror) { y = -y - mpp; x += (vnoise(vec2(y * 9.0, uTime * 3.0)) - 0.5) * 0.5 * size; }
+    float dir = sin(radians(ob.x)) >= 0.0 ? 1.0 : -1.0;      // which way the head points on screen
+    float foreshort = mix(0.35, 1.0, abs(sin(radians(ob.x))));
+    float Lh = 2.7 * size * foreshort;
+    float emerge = o.z;
+    float sx = x * dir / Lh;                                   // -1 tail … +1 head
+    // back: rises from the head, peaks just behind the fin, falls toward the tail stock
+    float prof = pow(max(0.0, 1.0 - pow(abs(sx + 0.1), 2.0)), 0.6) * mix(0.7, 1.0, smoothstep(-1.0, 0.1, sx));
+    float back = 0.85 * size * emerge * prof - 0.05;
+    float body = step(0.0, y) * step(y, back) * step(abs(sx), 1.0);
+    // dorsal fin: tall and straight on adult males, falcate (swept back) otherwise
+    float finH = (ob.z > 0.5 ? 1.8 : 0.95) * size * smoothstep(0.05, 0.5, emerge);
+    float fw = 0.5 * size;
+    float fy = (y - back * 0.85) / max(finH, 1e-3);
+    float sweep = ob.z > 0.5 ? 0.06 : 0.45;
+    float fx = (x * dir + 0.15 * Lh + fy * fy * sweep * fw * 1.6) / fw;
+    float halfW = (1.0 - fy) * 0.5 + 0.03;
+    float fin = step(0.0, fy) * step(fy, 1.0) * step(-halfW * 1.15, fx) * step(fx, halfW * 0.85);
+    float whale = max(body, fin);
+    if (whale > 0.0) {
+      vec3 ink = vec3(0.035, 0.04, 0.055);
+      vec3 c = ink;
+      // grey saddle patch just behind the fin
+      float sxF = (x * dir + 0.15 * Lh) / Lh;
+      float saddle = body * smoothstep(0.02, -0.05, sxF) * smoothstep(-0.55, -0.4, sxF) * step(back * 0.45, y);
+      c = mix(c, vec3(0.55, 0.57, 0.6) * mix(0.6, 1.0, uDay), saddle * 0.8);
+      // a glimpse of the white eye patch, just at the waterline near the head
+      vec2 ep = vec2((sx - 0.66) / 0.14, (y - 0.04) / max(back * 0.22, 1e-3));
+      float eye = body * step(dot(ep, ep), 1.0) * smoothstep(0.6, 0.9, emerge);
+      c = mix(c, vec3(0.9, 0.9, 0.88) * mix(0.55, 1.0, uDay), eye * 0.85);
+      // wet sheen along the top edge, catching the sky
+      float sheen = smoothstep(back - mpp * 2.5, back, y) * body + smoothstep(fy - 0.02, fy, 0.0) * 0.0;
+      c += mix(uHorizon, uCloudLit, 0.5) * 0.35 * sheen;
+      acc = vec4(mirror ? mix(c, uWater, 0.45) : c, mirror ? step(0.35, vnoise(vec2(x * 1.5, y * 14.0 + uTime))) * 0.7 : 1.0);
+    }
+    if (!mirror) {
+      // white water where the body breaks the surface
+      float wash = smoothstep(Lh * 1.1, Lh * 0.6, abs(x * dir + 0.1 * Lh)) * smoothstep(0.35 * size, 0.0, abs(y)) * emerge;
+      wash *= step(0.55, vnoise(vec2(x * 2.2, y * 6.0 + uTime * 2.0)));
+      if (whale == 0.0 && acc.a == 0.0 && wash > 0.0) { acc = vec4(vec3(0.92, 0.93, 0.9) * mix(0.5, 1.0, uDay), wash * 0.85); }
+      // blow: a soft column that rises, leans with the breeze and fades
+      if (o.w > 0.0) {
+        float hb = 3.6 * size * (0.4 + 0.6 * (1.0 - o.w));
+        float bx0 = x * dir - Lh * 0.55 - y * 0.12;
+        float by = y / max(hb, 1e-3);
+        float bw = 0.35 * size + by * 0.9 * size;
+        float puff = smoothstep(1.0, 0.25, length(vec2(bx0 / bw, (by - 0.6) * 1.5))) * step(0.0, by) * o.w;
+        puff *= 0.7 + 0.3 * vnoise(vec2(x, y) * 3.0 + uTime);
+        vec3 bc = mix(uCloudLit, vec3(0.97), 0.5) * mix(0.5, 1.0, uDay);
+        acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
+        acc.a = max(acc.a, puff * 0.8);
+      }
+    }
+  }
+  return acc;
+}
+
+// ───────────── water ─────────────
+vec3 water(float az, float el, out float dist) {
+  float a = tan(radians(-el));
+  float disc = a * a - 2.0 * uEye / RE;
+  float d = RE * (a - sqrt(max(disc, 0.0)));
+  d = max(d, 0.3);
+  dist = d;
+  vec2 wp = vec2(radians(az) * d, d);
+  vec2 W = vec2(sin(radians(az)), cos(radians(az))) * d;   // world east/north metres, for ripples
+  float foot = d * d * radians(DPP) / uEye;
+  float amp = exp(-foot / 1.6);
+  float t = uTime;
+  // breeze patches ("cat's paws") and glassy lanes, drifting slowly
+  float rough = smoothstep(0.52, 0.74, fbm3(W / vec2(1400.0, 700.0) + vec2(t * 0.004, t * 0.002) + 3.7));
+  float n1 = vnoise(vec2(W.x / 4.5, W.y / 1.4 - t * 0.42));
+  float n2 = vnoise(vec2(W.x / 1.7 + 7.0, W.y / 0.55 + t * 0.85));
+  float nx = vnoise(vec2(W.x / 3.2 + 3.1, W.y / 1.2 - t * 0.33));
+  vec2 slope = vec2(nx - 0.5, n1 * 0.65 + n2 * 0.35 - 0.5) * (0.07 + 0.06 * rough) * amp;
+  float azr = az + degrees(slope.x) * 1.4;
+  float elr = -el + degrees(slope.y) * 2.0 + rough * 0.12;
+  // painterly horizontal strokes
+  // painterly horizontal strokes laid in perspective: long dabs in rows of log-distance
+  float row = log(d) * 26.0;
+  float stroke = vnoise(vec2(wp.x / (6.0 + d * 0.35), row * 0.45));
+  stroke = smoothstep(0.25, 0.75, stroke);
+  stroke = mix(stroke, 0.5, smoothstep(0.6, 2.5, radians(DPP) * 26.0 * d / max(tan(radians(-el)), 1e-4) / d));
+  vec3 refl = sky(azr, max(elr, 0.05), true);
+  // land mirrored in the water beyond this point
+  // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
+  L l; float bot, top;
+  float spread = 0.06 + rough * 0.18 + DPP * 1.2;
+  int b = hitLand(azr, elr, d, l, bot, top);
+  float er = elr;
+  L l2; float bot2, top2;
+  int bLo = hitLand(azr, elr - spread, d, l2, bot2, top2);
+  if (b < 0 && bLo >= 0) { b = bLo; l = l2; bot = bot2; top = top2; er = elr - spread; }
+  int bHi = hitLand(azr, elr + spread, d, l2, bot2, top2);
+  if (b < 0 && bHi >= 0) { b = bHi; l = l2; bot = bot2; top = top2; er = elr + spread; }
+  float cover = (float(b >= 0 && er == elr) + float(bLo >= 0) + float(bHi >= 0)) / 3.0;
+  float landRefl = 0.0;
+  if (b >= 0) {
+    LSTRETCH = 7.0;
+    vec3 lc = landCol(b, l, azr, er, bot, top);
+    LSTRETCH = 1.0;
+    landRefl = smoothstep(0.0, 1.0, cover) * (1.0 - rough * 0.3);
+    refl = mix(refl, lc * vec3(0.84, 0.88, 0.92), landRefl);
+  }
+  // whales mirrored
+  if (uOrcaN > 0) { vec4 ow = orcas(az, el, true); refl = mix(refl, ow.rgb, ow.a * 0.6); }
+  if (uDbg == 2) return vec3(b >= 0 ? 1.0 : 0.0, rough, landRefl);
+  float cosT = max(0.0, sin(radians(-el)));
+  float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+  F = mix(F, 1.0, 0.25);
+  vec3 body = uWater * (0.9 + 0.2 * n1) * mix(1.0, 0.75, landRefl * 0.3);
+  vec3 c = mix(body, refl, clamp(F + 0.08 * (stroke - 0.5), 0.0, 1.0));
+  // brush streaks: lighter where the surface tilts to the bright sky
+  c *= 1.0 + (stroke - 0.5) * 0.1 * (1.0 - landRefl * 0.6);
+  // glitter: physical sparkle near, a broad path far
+  vec3 rd = dirOf(azr, elr);
+  float lightAlt = uSun.y > -1.5 ? uSun.y : uMoon.y;
+  float lightAz = uSun.y > -1.5 ? uSun.x : uMoon.x;
+  vec3 Ld = uSun.y > -1.5 ? SUND : dirOf(uMoon.x, uMoon.y);
+  float strength = uSun.y > -1.5 ? uSun.z * (1.0 - smoothstep(0.6, 1.0, uCover)) : uMoon.w * uMoon.z * 0.45 * (1.0 - uCover);
+  vec3 lcol = uSun.y > -1.5 ? mix(vec3(1.0, 0.6, 0.32), vec3(1.0, 0.95, 0.85), smoothstep(0.0, 18.0, uSun.y)) : vec3(0.85, 0.9, 1.0);
+  if (lightAlt > -1.0 && strength > 0.0) {
+    float spec = pow(max(dot(rd, Ld), 0.0), 1600.0) * 6.0;
+    float w = 1.2 + 9.0 * smoothstep(40.0, 3.0, lightAlt);
+    float path = exp(-pow(angDist(az, lightAz) / (w * (0.5 + 0.5 * smoothstep(0.0, 25.0, -el + 2.0))), 2.0));
+    path *= exp(-pow((-el - lightAlt) / max(lightAlt * 0.9 + 4.0, 3.0), 2.0) * 0.5);
+    float sparkle = smoothstep(0.62, 0.95, vnoise(vec2(W.x / max(0.6, foot * 0.2), W.y / max(0.4, foot * 0.3)) + t * vec2(0.7, -1.1)));
+    float g = (spec + path * (0.25 + 1.6 * sparkle)) * strength;
+    c += lcol * g * (0.6 + 0.4 * rough);
+  }
+  // distance haze over the water
+  float f = 1.0 - exp(-d * (0.6 + uHaze * 1.4) / 30000.0);
+  c = mix(c, hazeCol(az, 0.0), clamp(f * 0.85, 0.0, 0.95));
+  c = mix(c, mistCol(az), mistAt(az, 0.0, d) * 0.92);
+  // report areas: soft painted washes on the water
+  vec2 P = vec2(sin(radians(az)), cos(radians(az))) * d;
+  for (int i = 0; i < 12; i++) {
+    if (i >= uAreaN) break;
+    vec4 A = uArea[i];
+    vec2 C = vec2(sin(radians(A.x)), cos(radians(A.x))) * A.y;
+    float r = length(P - C) / A.z;
+    float wash = smoothstep(1.0, 0.55, r) * 0.18 + smoothstep(0.93, 1.0, r) * smoothstep(1.07, 1.0, r) * 0.55;
+    c = mix(c, uAreaCol[i].rgb, wash * A.w);
+  }
+  return c;
+}
+
+void main() {
+  vec2 px = gl_FragCoord.xy;
+  DPP = uHfov / uRes.x;
+  SUND = dirOf(uSun.x, uSun.y);
+  // a slow hand-drawn wobble
+  vec2 wob = vec2(vnoise(px * 0.012 + 3.0), vnoise(px * 0.012 + 11.0)) - 0.5;
+  float az = uYaw + (px.x - uRes.x * 0.5) * DPP + wob.x * DPP * 1.2;
+  float el = uPitch + (px.y - uRes.y * 0.5) * DPP + wob.y * DPP * 1.2;
+
+  L l; float bot, top;
+  int b = hitLand(az, el, 0.0, l, bot, top);
+  float horizon = -degrees(sqrt(2.0 * uEye / RE));
+  vec3 c;
+  float dist = 1e9;
+  if (b >= 0) {
+    c = landCol(b, l, az, el, bot, top);
+    if (b <= 1 && l.forest < 0.4) c = beachCol(az, el, c, bot);
+  } else if (el < horizon) {
+    c = water(az, el, dist);
+    // wash lapping where the water meets each near shore
+    for (int k = 0; k < 6; k++) {
+      L s = layer(k, az);
+      if (!s.has || s.dmin > 1200.0 || s.dmin < dist * 0.6) continue;
+      float be = waterEl(s.dmin);
+      float fa = degrees(1.6 / s.dmin);
+      float lap = 0.5 + 0.5 * sin(uTime * 0.9 + mod(az, 360.0) * 3.0 / max(fa, 0.002) * 0.02);
+      float w = smoothstep(be - fa * (0.6 + 0.8 * lap), be, el) * step(el, be);
+      c = mix(c, mix(uCloudLit, vec3(0.92), 0.5) * mix(0.7, 1.0, uDay), w * 0.45 * (0.55 + 0.45 * vnoise(vec2(mod(az, 360.0) / max(fa, 1e-4), uTime * 0.3))));
+      break;
+    }
+  } else {
+    c = sky(az, el, false);
+  }
+  if (uOrcaN > 0 && (b < 0 || l.dmin > 300.0)) {
+    vec4 ow = orcas(az, el, false);
+    c = mix(c, ow.rgb, ow.a);
+  }
+
+  // paper: grain, fibres, the faintest warm ground
+  float grain = hash12(px + fract(uTime * 0.0) * 100.0);
+  float fibre = vnoise(px * vec2(0.9, 0.22));
+  c *= 0.975 + grain * 0.03 + fibre * 0.02;
+  c = mix(c, c * vec3(1.02, 1.0, 0.96), 0.5);
+  vec2 uv = px / uRes;
+  c *= mix(1.0, 0.86, smoothstep(0.55, 1.15, length((uv - 0.5) * vec2(1.0, 0.8)) * 1.45));
+  fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+`;

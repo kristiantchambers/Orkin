@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { ShoreManifest } from '../../shoreline/ShorelineScene';
+import type { PanoManifest as ShoreManifest } from '../../shoreline/panorama/Panorama';
 import { useStore } from '../../state/store';
 import { regionName } from '../../lib/labels';
 import { Icon } from '../../components/Icon';

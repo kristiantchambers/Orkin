@@ -1,0 +1,80 @@
+/**
+ * The artistic impression of a pod: a few whales surfacing in a staggered
+ * rhythm (blow, back and fin roll up, sink), drifting in the reported
+ * direction of travel. Only ever placed at a report's location, only in the
+ * labelled binocular mode.
+ */
+interface Whale { east: number; north: number; size: number; tall: boolean; offset: number }
+
+const DEG = Math.PI / 180;
+
+export class OrcaPod {
+  private whales: Whale[] = [];
+  private dist = 0;
+  private bearing = 0;
+  private travel = 0;
+  private t = 0;
+  private drift = 0;
+  visible = false;
+
+  show(dist: number, bearing: number, travelDeg: number, count: number, still = false) {
+    this.dist = dist;
+    this.bearing = bearing;
+    this.travel = travelDeg;
+    this.visible = true;
+    this.t = still ? 0 : 0;
+    this.drift = 0;
+    const n = Math.max(1, Math.min(5, count));
+    const spread = 14 + n * 6;
+    const rnd = (i: number, k: number) => {
+      const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    this.whales = Array.from({ length: n }, (_, i) => ({
+      east: (rnd(i, 1) - 0.5) * spread * 2,
+      north: (rnd(i, 2) - 0.5) * spread,
+      size: i === 0 && n > 1 ? 1 : i === n - 1 && n > 2 ? 0.58 : 0.8,
+      tall: i === 0 && n > 1,
+      offset: [0, 0.9, 2.2, 5.6, 6.8][i] + rnd(i, 3) * 0.4,
+    }));
+    if (still) this.settle();
+  }
+
+  hide() {
+    this.visible = false;
+  }
+
+  /** A composed still for reduced motion: whales mid-roll, one blowing. */
+  settle() {
+    this.t = 1.2;
+  }
+
+  update(dt: number) {
+    if (!this.visible) return;
+    this.t += dt;
+    this.drift += dt * 1.6; // metres per second along the direction of travel, slowed for viewing
+  }
+
+  /** Per-whale shader uniforms: (az, dist, emerge, blow) and (heading rel. view, size, tall fin, 0). */
+  uniforms(_lat: number) {
+    const a = new Float32Array(24), b = new Float32Array(24);
+    if (!this.visible) return { a, b, n: 0 };
+    const tr = this.travel * DEG;
+    const cx = Math.sin(this.bearing * DEG) * this.dist + Math.sin(tr) * this.drift;
+    const cy = Math.cos(this.bearing * DEG) * this.dist + Math.cos(tr) * this.drift;
+    this.whales.forEach((w, i) => {
+      // rotate the formation so it travels "forward"
+      const ex = cx + w.east * Math.cos(tr) + w.north * Math.sin(tr);
+      const ny = cy - w.east * Math.sin(tr) + w.north * Math.cos(tr);
+      const d = Math.hypot(ex, ny);
+      const az = ((Math.atan2(ex, ny) / DEG) + 360) % 360;
+      // 9 s cycle: blow at 0, roll up to 1.3 s, down by 4.2 s, under until 9 s
+      const p = (((this.t + w.offset) % 9) + 9) % 9;
+      const emerge = p < 1.3 ? Math.sin((p / 1.3) * Math.PI * 0.5) : p < 4.2 ? Math.cos(((p - 1.3) / 2.9) * Math.PI * 0.5) : 0;
+      const blow = p < 2.6 ? 1 - p / 2.6 : 0;
+      a.set([az, d, emerge, blow], i * 4);
+      b.set([this.travel - az, w.size, w.tall ? 1 : 0, 0], i * 4);
+    });
+    return { a, b, n: this.whales.length };
+  }
+}
