@@ -458,7 +458,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   // close-up canopy detail keeps its own dabs, distant slopes become clean planes
   float postK = smoothstep(400.0, 1500.0, d) * (1.0 - uBino);
   float lq = smoothstep(0.24, 0.42, light) * 0.5 + smoothstep(0.56, 0.74, light) * 0.5;
-  light = mix(light, lq, postK * 0.7);
+  light = mix(light, lq, postK * 0.0);   // (tone steps over noisy slopes read as streaks; kept off)
   float golden = smoothstep(24.0, 3.0, uSun.y);
   vec3 shade = base * vec3(0.62, 0.68, 0.8);
   // near land: skylight fills the shadows so close slopes don't go to black
@@ -598,12 +598,12 @@ vec4 orcas(float az, float el, bool mirror) {
     float back = 0.85 * size * emerge * prof - 0.05;
     float body = step(0.0, y) * step(y, back) * step(abs(sx), 1.0);
     // dorsal fin: tall and straight on adult males, falcate (swept back) otherwise
-    float finH = (ob.z > 0.5 ? 1.8 : 0.95) * size * smoothstep(0.05, 0.5, emerge);
-    float fw = 0.5 * size;
+    float finH = (ob.z > 0.5 ? 1.6 : 0.9) * size * smoothstep(0.05, 0.5, emerge);
+    float fw = (ob.z > 0.5 ? 0.62 : 0.55) * size;
     float fy = (y - back * 0.85) / max(finH, 1e-3);
     float sweep = ob.z > 0.5 ? 0.06 : 0.45;
     float fx = (x * dir + 0.15 * Lh + fy * fy * sweep * fw * 1.6) / fw;
-    float halfW = (1.0 - fy) * 0.5 + 0.03;
+    float halfW = (1.0 - fy) * 0.5 + 0.06;
     float fin = step(0.0, fy) * step(fy, 1.0) * step(-halfW * 1.15, fx) * step(fx, halfW * 0.85);
     float whale = mirror ? body : max(body, fin);
     if (whale > 0.0) {
@@ -614,8 +614,8 @@ vec4 orcas(float az, float el, bool mirror) {
       float saddle = body * smoothstep(0.02, -0.05, sxF) * smoothstep(-0.55, -0.4, sxF) * step(back * 0.45, y);
       c = mix(c, vec3(0.55, 0.57, 0.6) * mix(0.6, 1.0, uDay), saddle * 0.8);
       // a glimpse of the white eye patch, just at the waterline near the head
-      vec2 ep = vec2((sx - 0.66) / 0.14, (y - 0.04) / max(back * 0.22, 1e-3));
-      float eye = body * step(dot(ep, ep), 1.0) * smoothstep(0.6, 0.9, emerge);
+      vec2 ep = vec2((sx - 0.6) / 0.17, (y - back * 0.3) / max(back * 0.2, 1e-3));
+      float eye = body * step(dot(ep, ep), 1.0) * smoothstep(0.45, 0.8, emerge);
       c = mix(c, vec3(0.9, 0.9, 0.88) * mix(0.55, 1.0, uDay), eye * 0.85);
       // wet sheen along the top edge, catching the sky
       float sheen = smoothstep(back - mpp * 2.5, back, y) * body + smoothstep(fy - 0.02, fy, 0.0) * 0.0;
@@ -630,7 +630,7 @@ vec4 orcas(float az, float el, bool mirror) {
       // a lip of white water along the body and a short wake behind it, seen just above the surface
       float lip = smoothstep(Lh * 1.05, Lh * 0.75, abs(along + 0.05 * Lh)) * smoothstep(0.18 * size, 0.0, abs(y + 0.03)) * emerge * 0.8;
       float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
-      float wash = max(lip, wake * emerge) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
+      float wash = max(lip, wake * emerge * 0.6) * smoothstep(0.3, 0.7, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
       if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(vec3(0.94, 0.95, 0.93) * mix(0.55, 1.0, uDay), clamp(wash, 0.0, 0.95)); }
       // blow: a soft column that rises, leans with the breeze and fades
       if (o.w > 0.0) {

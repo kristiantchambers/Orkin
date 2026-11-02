@@ -232,8 +232,8 @@ function bake(v) {
   const nsm = new Uint8Array(normals.length);
   for (let b = 0; b < B; b++) for (let a = 0; a < N; a++) for (let c = 0; c < 2; c++) {
     let s = 0;
-    for (let k = -36; k <= 36; k++) s += normals[(b * N + ((a + k + N) % N)) * 4 + c];
-    nsm[(b * N + a) * 4 + c] = Math.round(s / 73);
+    for (let k = -90; k <= 90; k++) s += normals[(b * N + ((a + k + N) % N)) * 4 + c];
+    nsm[(b * N + a) * 4 + c] = Math.round(s / 181);
   }
   writeFileSync(new URL(`${base}panorama.bin`, PUB), Buffer.concat([Buffer.from(out.buffer), Buffer.from(nsm.buffer)]));
   console.log(`${v.id}: ${ds.length} steps × ${N} azimuths in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

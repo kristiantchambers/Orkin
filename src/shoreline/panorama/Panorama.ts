@@ -208,7 +208,7 @@ export class Panorama {
 
   defaultFov() {
     const w = this.host.clientWidth || 1200, h = this.host.clientHeight || 800;
-    return w / h < 0.9 ? 40 : 52;
+    return w / h < 0.9 ? 30 : 52;
   }
 
   get heading() {
