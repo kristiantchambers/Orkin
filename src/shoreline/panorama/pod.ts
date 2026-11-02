@@ -30,13 +30,15 @@ export class OrcaPod {
       const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
       return x - Math.floor(x);
     };
+    // spread across the line of sight (never stacked behind each other), a little in depth
     this.whales = Array.from({ length: n }, (_, i) => ({
-      east: (rnd(i, 1) - 0.5) * spread * 2,
-      north: (rnd(i, 2) - 0.5) * spread,
+      east: (i - (n - 1) / 2) * 11 + (rnd(i, 1) - 0.5) * 4,
+      north: (rnd(i, 2) - 0.5) * 14,
       size: i === 0 && n > 1 ? 1 : i === n - 1 && n > 2 ? 0.58 : 0.8,
       tall: i === 0 && n > 1,
       offset: [0, 0.9, 2.2, 5.6, 6.8][i] + rnd(i, 3) * 0.4,
     }));
+    void spread;
     if (still) this.settle();
   }
 
@@ -60,12 +62,13 @@ export class OrcaPod {
     const a = new Float32Array(24), b = new Float32Array(24);
     if (!this.visible) return { a, b, n: 0 };
     const tr = this.travel * DEG;
-    const cx = Math.sin(this.bearing * DEG) * this.dist + Math.sin(tr) * this.drift;
-    const cy = Math.cos(this.bearing * DEG) * this.dist + Math.cos(tr) * this.drift;
+    const br = this.bearing * DEG;
+    const cx = Math.sin(br) * this.dist + Math.sin(tr) * this.drift;
+    const cy = Math.cos(br) * this.dist + Math.cos(tr) * this.drift;
     this.whales.forEach((w, i) => {
-      // rotate the formation so it travels "forward"
-      const ex = cx + w.east * Math.cos(tr) + w.north * Math.sin(tr);
-      const ny = cy - w.east * Math.sin(tr) + w.north * Math.cos(tr);
+      // "east" is across the line of sight, "north" along it
+      const ex = cx + w.east * Math.cos(br) + w.north * Math.sin(br);
+      const ny = cy - w.east * Math.sin(br) + w.north * Math.cos(br);
       const d = Math.hypot(ex, ny);
       const az = ((Math.atan2(ex, ny) / DEG) + 360) % 360;
       // 9 s cycle: blow at 0, roll up to 1.3 s, down by 4.2 s, under until 9 s

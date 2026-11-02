@@ -184,6 +184,9 @@ export function ShorelineView() {
       while (rows[row]?.some((o) => Math.abs(o.x - it.x) < 96)) row++;
       (rows[row] ??= []).push({ x: it.x });
       it.el.style.setProperty('--lift', `${row * 34}px`);
+      // keep labels inside the frame near its edges (the stem stays on the report)
+      const w = root.clientWidth;
+      it.el.style.setProperty('--nudge', `${Math.max(64 - it.x, Math.min(0, w - 64 - it.x))}px`);
       it.el.style.transform = `translate3d(${it.x.toFixed(1)}px, ${it.y.toFixed(1)}px, 0)`;
     }
     const now = performance.now();

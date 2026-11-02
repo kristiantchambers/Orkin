@@ -43,6 +43,7 @@ const float LOGMAX = 12.899219826;
 const float PI = 3.14159265;
 float DPP; // degrees per pixel
 float LSTRETCH = 1.0;
+float EDGEK = 1.0;
 vec3 SUND;
 
 // ───────────── noise ─────────────
@@ -244,18 +245,18 @@ float billow(vec2 p) {
   return s;
 }
 float cloudN(vec2 q) {
-  // big masses from low-frequency noise; billows only shape their edges
-  return fbm3(q * 0.28 + 3.0) * 0.78 + billow(q * 0.9) * 0.3;
+  // big masses from low-frequency noise; billows only scallop their edges (no holes)
+  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.9) - 0.5) * 0.16;
 }
 vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
   vec2 p = d.xz / (d.y + 0.11);
   vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
-  vec2 q = p * vec2(0.8, 1.25) + drift;
+  vec2 q = p * vec2(0.9, 1.05) + drift;
   float n = cloudN(q);
-  float thr = mix(0.66, 0.4, uCover);
+  float thr = mix(0.6, 0.36, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
-  float c = smoothstep(thr, thr + 0.015 + px + (soft ? 0.06 : 0.0) + 0.12 * uCover * uCover, n);
+  float c = smoothstep(thr, thr + 0.006 + px * 0.5 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
   vec2 toSun = normalize(SUND.xz + 1e-4) * 0.12;
   vec2 up = -normalize(d.xz + 1e-4) * 0.1;
@@ -263,7 +264,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   // clouds with the sun behind you show their lit faces; toward the sun they go dark with bright rims
   float facing = dot(normalize(d.xz + 1e-4), normalize(SUND.xz + 1e-4));
   float lowSun = smoothstep(35.0, 2.0, uSun.y) * smoothstep(-3.0, 1.0, uSun.y);
-  float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 0.8 - facing * 0.22 * lowSun, 0.0, 1.0);
+  float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 1.6 - facing * 0.22 * lowSun, 0.0, 1.0);
   // toward the sun the lit rims are thin; widen the tone steps so they read as glow, not scribble
   float towardSun = pow(max(0.0, dot(d, SUND)), 3.0);
   float w = (soft ? 0.12 : 0.025) + towardSun * 0.12;
@@ -357,6 +358,14 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float ym = radians(el) * Dn;
     float fol = vnoise(vec2(xm / 2.4, ym / 3.2)) * 0.65 + vnoise(vec2(xm / 0.8, ym / 1.1)) * 0.35;
     dab = mix(0.5, 0.3 + 0.4 * fol, fk);
+  } else if (fk > 0.05 && mppD < 1.2 && D0 > 1500.0) {
+    // a distant forested slope seen through binoculars: soft crowns in the haze, no hard shapes
+    float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
+    float xm = radians(mod(az, 360.0)) * Dr;
+    float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
+    float n = vnoise(vec2(xm / 7.0, yW / 5.0)) * 0.55 + vnoise(vec2(xm / 26.0, yW / 18.0)) * 0.45;
+    float streak = vnoise(vec2(xm / 3.0, yW / 22.0));
+    dab = mix(0.5, 0.5 + (n - 0.5) * 0.45 + (streak - 0.5) * 0.12, fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
@@ -432,7 +441,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   c = mix(c, mistCol(az), mistAt(az, hAbove, d));
   // pigment edge along each ridgeline
   float edge = 1.0 - smoothstep(0.0, DPP * 2.2, top - el);
-  c *= 1.0 - edge * 0.2 * (1.0 - f) ;
+  c *= 1.0 - edge * 0.22 * (1.0 - f) * EDGEK;
   // night: town lights near the waterline where the imagery is built-up
   float night = smoothstep(0.35, 0.95, 1.0 - uDay);
   if (night > 0.0 && l.urban > 0.04 && l.dmin < 45000.0) {
@@ -466,13 +475,12 @@ vec3 beachCol(float az, float el, vec3 c, float bot, float top_) {
   vec2 gp = vec2(radians(mod(az, 360.0)) * gd, gd);
   float foot = max(radians(DPP) * gd, gd * gd * radians(DPP) / uEye);
   // gravel: a warm grey wash with darker wet stones toward the water
-  float wash = fbm3(gp / vec2(3.0, 1.2));
-  vec3 g = uBeach * (0.78 + 0.3 * wash);
-  // tide lines of darker gravel and weed, following the shore
-  float tide = smoothstep(0.6, 0.85, fbm3(vec2(gp.x / 9.0, gp.y / 2.2)));
-  g *= 1.0 - 0.1 * tide;
-  // gravel stipple even where single stones are too small to draw
-  g *= 0.9 + 0.2 * hash12(floor(gl_FragCoord.xy / 2.0)) * (0.6 + 0.4 * vnoise(gl_FragCoord.xy / 9.0));
+  // gravel: soft patches of warm and cool stones, stippled; isotropic so it never reads as grain
+  vec2 sp = gl_FragCoord.xy;
+  float patchG = vnoise(sp / 38.0) * 0.6 + vnoise(sp / 11.0) * 0.4;
+  vec3 g = uBeach * (0.74 + 0.36 * patchG) * mix(vec3(1.04, 1.0, 0.94), vec3(0.94, 0.97, 1.03), vnoise(sp / 60.0 + 7.0));
+  float dots = hash12(floor(sp / 2.0));
+  g *= 0.86 + 0.26 * dots * dots;
   // stones, only where a pixel can resolve them (anti-aliased by footprint)
   vec2 q = gp / 0.16;
   vec2 i = floor(q), f = fract(q);
@@ -551,7 +559,7 @@ vec4 orcas(float az, float el, bool mirror) {
       c = mix(c, vec3(0.9, 0.9, 0.88) * mix(0.55, 1.0, uDay), eye * 0.85);
       // wet sheen along the top edge, catching the sky
       float sheen = smoothstep(back - mpp * 2.5, back, y) * body + smoothstep(fy - 0.02, fy, 0.0) * 0.0;
-      c += mix(uHorizon, uCloudLit, 0.5) * 0.35 * sheen;
+      c += mix(uHorizon, uCloudLit, 0.5) * 0.16 * sheen;
       acc = vec4(mirror ? mix(c, uWater, 0.45) : c, mirror ? step(0.35, vnoise(vec2(x * 1.5, y * 14.0 + uTime))) * 0.7 : 1.0);
     }
     if (!mirror) {
@@ -639,14 +647,17 @@ vec3 water(float az, float el, out float dist) {
   vec2 wp = vec2(radians(az) * d, d);
   vec2 W = vec2(sin(radians(az)), cos(radians(az))) * d;   // world east/north metres, for ripples
   float foot = d * d * radians(DPP) / uEye;
-  float amp = exp(-foot / 1.6);
+  float amp = exp(-foot / 1.6) * (1.0 - 0.85 * smoothstep(200.0, 900.0, d));
   float t = uTime;
   // breeze patches ("cat's paws") and glassy lanes, drifting slowly
   float rough = smoothstep(0.52, 0.74, fbm3(W / vec2(1400.0, 700.0) + vec2(t * 0.004, t * 0.002) + 3.7));
-  float n1 = vnoise(vec2(W.x / 4.5, W.y / 1.4 - t * 0.42));
-  float n2 = vnoise(vec2(W.x / 1.7 + 7.0, W.y / 0.55 + t * 0.85));
-  float nx = vnoise(vec2(W.x / 3.2 + 3.1, W.y / 1.2 - t * 0.33));
-  vec2 slope = vec2(nx - 0.5, n1 * 0.65 + n2 * 0.35 - 0.5) * (0.07 + 0.06 * rough) * amp;
+  // ripples laid across the line of sight, so reflections break into horizontal strokes
+  float cy = cos(radians(uYaw)), sy = sin(radians(uYaw));
+  vec2 R = vec2(W.x * cy - W.y * sy, W.x * sy + W.y * cy);
+  float n1 = vnoise(vec2(R.x / 7.0, R.y / 1.1 - t * 0.42));
+  float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
+  float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
+  vec2 slope = vec2((nx - 0.5) * 0.4, n1 * 0.4 + n2 * 0.6 - 0.5) * (0.07 + 0.06 * rough) * amp;
   float azr = az + degrees(slope.x) * 1.4;
   float elr = -el + degrees(slope.y) * 2.0 + rough * 0.12;
   // painterly horizontal strokes
@@ -735,7 +746,14 @@ void main() {
   vec3 c;
   float dist = 1e9;
   if (b >= 0) {
+    // ink the ridge edge only where something much further away (or sky) lies behind it
+    if (top - el < DPP * 3.0) {
+      L l2; float b2b, b2t;
+      int b2 = hitLand(az, top + DPP * 2.0, 0.0, l2, b2b, b2t);
+      EDGEK = b2 < 0 ? 1.0 : smoothstep(1.4, 3.0, l2.dmin / max(l.dtop, 1.0));
+    }
     c = landCol(b, l, az, el, bot, top);
+    EDGEK = 1.0;
     // the ground you stand on is beach, whatever the imagery says about the trees above it
     if (b <= 1 && (l.forest < 0.4 || el < -1.0)) c = beachCol(az, el, c, bot, top);
   } else if (el < horizon) {

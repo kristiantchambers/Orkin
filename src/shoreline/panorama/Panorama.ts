@@ -142,10 +142,42 @@ export class Panorama {
     // ridgelines drawn 1.6× taller than life, as panorama painters do; positions on the water are exact
     gl.uniform1f(this.u.uExag, 1.6);
 
+    this.computeSeaArc(data, N);
     this.yaw = this.target.yaw = v.heading;
     this.hfov = this.target.hfov = this.defaultFov();
     p(1, 'Ready');
     this.resize();
+  }
+
+  /** The arc of bearings that look out over water; turning is kept within it (it's a window to the sea). */
+  private arc: { min: number; max: number } | null = null;
+  private computeSeaArc(data: Uint16Array, N: number) {
+    const per = N / 360;
+    const blocked = (deg: number) => {
+      const i = Math.round((((deg % 360) + 360) % 360) * per) % N;
+      for (let b = 0; b < 4; b++) {
+        const o = (b * N + i) * 4;
+        if (data[o] && (data[o] / 65535) * 60 - 45 > 1.0) return true;
+      }
+      return false;
+    };
+    const h = this.vantage.heading;
+    let lo = 0, hi = 0;
+    while (lo > -180 && !blocked(h + lo - 1)) lo--;
+    while (hi < 180 && !blocked(h + hi + 1)) hi++;
+    this.arc = lo <= -180 && hi >= 180 ? null : { min: h + lo, max: h + hi };
+  }
+  private clampYaw(y: number, hfov = this.target.hfov) {
+    if (!this.arc) return y;
+    // compare in the arc's own unwrapped frame
+    let rel = y;
+    const mid = (this.arc.min + this.arc.max) / 2;
+    while (rel - mid > 180) rel -= 360;
+    while (rel - mid < -180) rel += 360;
+    const half = (this.arc.max - this.arc.min) / 2;
+    const margin = Math.min(hfov * 0.3, half);
+    const c = Math.max(this.arc.min + margin, Math.min(this.arc.max - margin, rel));
+    return y + (c - rel);
   }
 
   defaultFov() {
@@ -193,8 +225,8 @@ export class Panorama {
     let y = bearing;
     while (y - this.yaw > 180) y -= 360;
     while (y - this.yaw < -180) y += 360;
-    this.target.yaw = y;
     if (hfov) this.target.hfov = hfov;
+    this.target.yaw = this.clampYaw(y);
     if (pitch !== undefined) this.target.pitch = pitch;
     if (instant || this.opts.reducedMotion || !this.running) {
       this.yaw = this.target.yaw;
@@ -206,8 +238,8 @@ export class Panorama {
 
   /** Drag: degrees of bearing and elevation. */
   nudge(dyaw: number, dpitch: number) {
-    this.target.yaw += dyaw;
-    this.target.pitch = Math.max(-14, Math.min(22, this.target.pitch + dpitch));
+    this.target.yaw = this.clampYaw(this.target.yaw + dyaw);
+    this.target.pitch = Math.max(-10, Math.min(14, this.target.pitch + dpitch));
     if (!this.running) {
       this.yaw = this.target.yaw;
       this.pitch = this.target.pitch;
@@ -217,6 +249,7 @@ export class Panorama {
 
   zoomBy(f: number) {
     this.target.hfov = Math.max(1.2, Math.min(100, this.target.hfov * f));
+    this.target.yaw = this.clampYaw(this.target.yaw);
     if (!this.running) {
       this.hfov = this.target.hfov;
       this.render();

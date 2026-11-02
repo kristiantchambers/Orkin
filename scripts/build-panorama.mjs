@@ -149,6 +149,41 @@ function bake(v) {
       out[o + 3] = (Math.round(forest * 255) << 8) | Math.round((cnt[b] ? urb[b] / cnt[b] : 0) * 255);
     }
   }
+  // every band: drop slivers of land a few samples wide (pilings, DEM noise, lone cells), and
+  // ramp the ends of each run of land down to its waterline so islands and band edges taper
+  // instead of standing as vertical-sided blocks
+  const decA = (v) => (v / 65535) * 60 - 45;
+  const decD = (v) => Math.exp((v / 65534) * LOGMAX);
+  for (let b = 0; b < B; b++) {
+    const has = (a) => out[(b * N + ((a + N) % N)) * 4] > 0;
+    let a0 = 0;
+    while (a0 < N && has(a0)) a0++; // start scanning at a gap so runs don't wrap
+    if (a0 >= N) continue;
+    for (let k = 0; k < N; ) {
+      const a = (a0 + k) % N;
+      if (!has(a)) { k++; continue; }
+      let len = 0;
+      while (len < N && has(a + len)) len++;
+      const minRun = b <= 2 ? 10 : 6;
+      if (len < minRun) {
+        for (let j = 0; j < len; j++) out[(b * N + ((a + j) % N)) * 4] = 0;
+      } else {
+        const K = Math.min(Math.floor(len / 3), b <= 2 ? 12 : 16);
+        for (let j = 0; j < K; j++) {
+          const t = (j + 1) / (K + 1);
+          const e = t * t * (3 - 2 * t);
+          for (const idx of [(a + j) % N, (a + len - 1 - j) % N]) {
+            const o = (b * N + idx) * 4;
+            const dm = decD(out[o + 1]);
+            const wl = (Math.atan2(-eye - (dm * dm) / (2 * RE), dm) * 180) / Math.PI;
+            const top = decA(out[o]);
+            out[o] = encA(wl + (top - wl) * e);
+          }
+        }
+      }
+      k += len;
+    }
+  }
   // near bands: soften single-sample spikes and notches (piers, posts, DEM cell edges)
   for (let b = 0; b < 3; b++) {
     const R = [40, 16, 8][b];
