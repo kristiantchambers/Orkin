@@ -68,7 +68,7 @@ float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
   // the plate: land behind the pod laid low, each farther range a little taller so they layer
   float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
-  float layered = 0.05 + 0.45 * pow(lk, 5.0);   // only the far mountains rise a little behind the near band
+  float layered = 0.12 + 0.4 * pow(lk, 5.0);   // only the far mountains rise a little behind the near band
   return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
@@ -457,12 +457,14 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float st = vnoise(vec2(AZW(az) / max(degrees(6.0 / d), DPP * 1.5), el / max(degrees(9.0 / d), DPP * 1.5)));
     dab = 0.5 + (st - 0.5) * 0.5 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
   }
-  float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
+  // beyond ~800 m the land speaks one language: flat tones from the terrain's light, no texture
+  float flatK = smoothstep(500.0, 1100.0, d) * (1.0 - uBino);
+  float light = clamp(lit + (dab - 0.5) * 0.7 * (1.0 - flatK), 0.0, 1.0);
   // gouache: the hillside light laid in three flat tones (shade, body, sunlit) with soft brush edges;
   // close-up canopy detail keeps its own dabs, distant slopes become clean planes
-  float postK = smoothstep(400.0, 1500.0, d) * (1.0 - uBino);
+  float postK = flatK;
   float lq = smoothstep(0.24, 0.42, light) * 0.5 + smoothstep(0.56, 0.74, light) * 0.5;
-  light = mix(light, lq, postK * 0.0);   // (tone steps over noisy slopes read as streaks; kept off)
+  light = mix(light, lq, postK);
   float golden = smoothstep(24.0, 3.0, uSun.y);
   vec3 shade = base * vec3(0.62, 0.68, 0.8);
   // near land: skylight fills the shadows so close slopes don't go to black
