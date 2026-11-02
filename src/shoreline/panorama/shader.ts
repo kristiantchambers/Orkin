@@ -883,6 +883,66 @@ void main() {
     c = mix(c, ow.rgb, ow.a);
   }
 
+  // ── a designed foreground: the beach you stand on, as a poster would frame it ──
+  // a dark strip of shingle along the bottom with a bleached driftwood log and tufts of dune grass,
+  // anchored to bearings around the view so it turns with you
+  if (uBino < 0.5) {
+    float ax = AZW(az);                                   // 180 = the vantage's main heading
+    float fgTop = -10.0 + 1.3 * vnoise(vec2(ax * 0.07, 1.0)) + 0.45 * vnoise(vec2(ax * 0.35, 2.0));
+    vec3 fgCol = mix(mix(uForest * 0.45, uBeach * 0.45, 0.5), uHazeAway * 0.22, 0.25 + 0.3 * (1.0 - uDay));
+    float edgeAA = DPP * 1.2;
+    float fg = smoothstep(fgTop + edgeAA, fgTop - edgeAA, el);
+    // driftwood: a big weathered log half-bedded in the shingle, its root plate splayed at one end
+    float lx0 = 160.0, lx1 = 190.0;
+    float lt = clamp((ax - lx0) / (lx1 - lx0), 0.0, 1.0);
+    float logC = fgTop + 0.15 + 0.6 * lt + 0.12 * sin(lt * 9.0);
+    float logR = 0.95 * (1.0 - 0.35 * lt) * (0.92 + 0.08 * vnoise(vec2(ax * 2.0, 4.0)));
+    float endTaper = smoothstep(lx1, lx1 - 1.2, ax);
+    float inLog = step(lx0, ax) * smoothstep(logR * endTaper + edgeAA, logR * endTaper - edgeAA, abs(el - logC));
+    // root plate: a ragged disc with a few root stubs
+    vec2 rp = vec2(ax - (lx0 - 0.2), el - (fgTop + 0.4));
+    float ang = atan(rp.y, rp.x);
+    float rr = 1.5 * (0.8 + 0.2 * vnoise(vec2(ang * 2.5, 9.0)) + 0.5 * pow(max(0.0, sin(ang * 4.0 + 1.3)), 8.0));
+    float root = smoothstep(rr + edgeAA, rr - edgeAA, length(rp * vec2(1.2, 1.0)));
+    // rounded ends instead of a root plate: a clean, legible shape
+    float capL = smoothstep(logR + edgeAA, logR - edgeAA, length(vec2((ax - lx0) * 1.0, el - fgTop - 0.15)));
+    float wood = max(inLog, capL * step(ax, lx0 + 0.01) + capL * 0.0) ;
+    wood = max(inLog * step(lx0, ax), capL);
+    float grain = 0.9 + 0.1 * vnoise(vec2(ax * 2.2, (el - logC) * 14.0));
+    vec3 woodCol = mix(vec3(0.74, 0.7, 0.62), vec3(0.32, 0.3, 0.28), 0.4 + 0.45 * (1.0 - uDay)) * grain;
+    woodCol *= mix(0.72, 1.06, smoothstep(logC - logR, logC + logR * 0.6, el));   // lit on its upper side
+    // looking toward a low sun, the foreground goes to silhouette
+    float backlit = max(0.0, cos(radians(az - uSun.x))) * smoothstep(-2.0, 4.0, uSun.y) * smoothstep(30.0, 6.0, uSun.y);
+    woodCol = mix(woodCol, fgCol * 1.3, backlit * 0.85);
+    // dune grass: dense clumps of fine blades fanning and leaning with the breeze
+    float gcell = 1.6;
+    float gi = floor(ax / gcell);
+    float grass = 0.0;
+    for (int k = -1; k <= 1; k++) {
+      float ci = gi + float(k);
+      float cx = ci * gcell;
+      if (hash12(vec2(ci, 11.0)) < 0.22 || (cx > lx0 - 3.0 && cx < lx1 + 1.0)) continue;
+      float base = -10.0 + 1.3 * vnoise(vec2(cx * 0.07, 1.0)) + 0.45 * vnoise(vec2(cx * 0.35, 2.0));
+      float clumpH = 1.8 + 2.0 * hash12(vec2(ci, 5.0));
+      for (int j = 0; j < 12; j++) {
+        float fj = float(j);
+        float h = clumpH * (0.55 + 0.45 * hash12(vec2(ci, fj)));
+        float bx = cx + gcell * (0.3 + 0.4 * hash12(vec2(ci, fj + 7.0)));
+        float u = (el - base) / h;
+        if (u < 0.0 || u > 1.0) continue;
+        float fan = (hash12(vec2(ci, fj + 3.0)) - 0.4) * 1.4;
+        float lean = fan * u + 0.35 * u * u + sin(uTime * 0.8 + ci + fj) * 0.05 * u;
+        float w = max(DPP * 0.7, 0.07 * (1.0 - u));
+        grass = max(grass, smoothstep(w + DPP * 0.6, w, abs(ax - bx - lean)));
+      }
+    }
+    c = mix(c, fgCol, max(fg, grass * (1.0 - fg)));
+    c = mix(c, woodCol, wood);
+    // a warm rim of low sun along the top of the strip
+    float rimL = (1.0 - smoothstep(0.0, DPP * 2.5, fgTop - el)) * fg * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
+    c = mix(c, c + uSunGlow * 0.35, rimL);
+  }
+
   // paper: grain, fibres, the faintest warm ground
   float grain = hash12(px + fract(uTime * 0.0) * 100.0);
   float fibre = vnoise(px * vec2(0.9, 0.22));
