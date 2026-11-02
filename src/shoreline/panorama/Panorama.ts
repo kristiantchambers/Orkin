@@ -142,6 +142,7 @@ export class Panorama {
     // ridgelines drawn 1.6× taller than life, as panorama painters do; positions on the water are exact
     gl.uniform1f(this.u.uExag, 1.6);
 
+    this.profile = data;
     this.computeSeaArc(data, N);
     this.yaw = this.target.yaw = v.heading;
     this.hfov = this.target.hfov = this.defaultFov();
@@ -179,6 +180,26 @@ export class Panorama {
     const margin = Math.min(hfov * 0.42, half);
     const c = Math.max(this.arc.min + margin, Math.min(this.arc.max - margin, rel));
     return y + (c - rel);
+  }
+
+  private profile: Uint16Array | null = null;
+  /** Highest land (deg, as drawn: exaggerated, plus canopy) at a bearing; -90 if open sea. */
+  landTop(az: number) {
+    const d = this.profile;
+    if (!d) return -90;
+    const N = 14400, B = this.bands.length - 1;
+    const i = Math.round((((az % 360) + 360) % 360) * (N / 360)) % N;
+    let top = -90;
+    for (let b = 0; b < B; b++) {
+      const o = (b * N + i) * 4;
+      if (!d[o]) continue;
+      const ang = (d[o] / 65535) * 60 - 45;
+      const dt = Math.exp((d[o + 2] / 65534) * Math.log(400000));
+      const wl = (Math.atan2(-this.eye - (dt * dt) / (2 * 7_323_000), dt) * 180) / Math.PI;
+      const ex = 1 + 0.6 * Math.min(1, Math.max(0, (dt - 1500) / 4500));
+      top = Math.max(top, wl + (ang - wl) * ex + (dt < 22000 ? (52 / dt) * (180 / Math.PI) * 0.6 : 0));
+    }
+    return top;
   }
 
   defaultFov() {
@@ -287,7 +308,7 @@ export class Panorama {
     const gl = this.gl, u = this.u;
     const w = this.weather;
     const pal = paletteFor(this.sunAlt, w.cover, w.haze);
-    const sunVis = smooth(-1.5, 1.5, this.sunAlt);
+    const sunVis = smooth(-1.5, 1.5, this.sunAlt) * smooth(this.landTop(this.sunAz) - 0.1, this.landTop(this.sunAz) + 0.4, this.sunAlt);
     gl.uniform3f(u.uSun, this.sunAz, this.sunAlt, sunVis);
     gl.uniform4f(u.uMoon, this.moon.az, this.moon.alt, this.moon.ill, this.moon.alt > -1 ? this.moon.vis : 0);
     gl.uniform1f(u.uDay, this.daylight);
@@ -333,8 +354,11 @@ export class Panorama {
       const d = distanceM(v.lat, v.lon, f.lat, f.lon);
       gl.uniform4f(u.uFerry, az, d, Math.abs(Math.sin(((f.heading - az) * Math.PI) / 180)), d < 25_000 ? 1 : 0);
     } else gl.uniform4f(u.uFerry, 0, 1e6, 1, 0);
-    const day = this.daylight > 0.3 && this.weather.mist < 0.6;
-    gl.uniform4f(u.uBirds, this.vantage.heading + 9 + Math.sin(this.clock * 0.02) * 6, 2.4 + Math.sin(this.clock * 0.013) * 0.8, 0, day && !this.opts.reducedMotion ? 1 : 0);
+    // gulls come and go: each half hour of the week decides whether they're about, and where
+    const slot = Math.floor(this.timeMs / 1_800_000);
+    const h = (k: number) => { const x = Math.sin(slot * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    const day = this.daylight > 0.3 && this.weather.mist < 0.6 && h(1) > 0.45;
+    gl.uniform4f(u.uBirds, this.vantage.heading + (h(2) - 0.5) * 70 + Math.sin(this.clock * 0.02) * 6, 1.6 + h(3) * 3 + Math.sin(this.clock * 0.013) * 0.6, 0, day && !this.opts.reducedMotion ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

@@ -44,6 +44,7 @@ const float PI = 3.14159265;
 float DPP; // degrees per pixel
 float LSTRETCH = 1.0;
 float EDGEK = 1.0;
+bool SMOOTHNEAR = true;
 vec3 SUND;
 
 // ───────────── noise ─────────────
@@ -158,21 +159,21 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
   for (int b = 0; b < 9; b++) {
     if (uBands[b + 1] <= minD) continue;
     L x = layer(b, az);
-    if (b <= 1) {
+    if (b <= 1 && SMOOTHNEAR) {
       // the nearest ground is coarse in the DEM (posts, walls, cell edges): average it into soft
       // banks, and where it ends ramp it down over a degree or so instead of stopping in a cliff
-      L s[9];
+      L s[5];
       int base = -1;
-      for (int k = 0; k < 9; k++) {
-        float o = float(k == 0 ? 0 : (k % 2 == 1 ? -(k + 1) / 2 : k / 2)) * 0.3;
+      for (int k = 0; k < 5; k++) {
+        float o = float(k == 0 ? 0 : (k % 2 == 1 ? -(k + 1) / 2 : k / 2)) * 0.5;
         s[k] = layer(b, az + o);
         if (base < 0 && s[k].has) base = k;
       }
       if (base < 0) continue;
       L B = s[base];
       float sum = 0.0, wsum = 0.0;
-      for (int k = 0; k < 9; k++) {
-        float w = 1.0 - float((k + 1) / 2) * 0.2;   // triangular weights
+      for (int k = 0; k < 5; k++) {
+        float w = 1.0 - float((k + 1) / 2) * 0.3;   // triangular weights
         sum += w * (s[k].has ? s[k].top : max(B.top - 6.0, waterEl(B.dmin)));
         wsum += w;
       }
@@ -253,7 +254,7 @@ float billow(vec2 p) {
 }
 float cloudN(vec2 q) {
   // big masses from low-frequency noise; billows only scallop their edges (no holes)
-  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.5) - 0.5) * 0.07;
+  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.7) - 0.5) * 0.045;
 }
 vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
@@ -263,7 +264,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   float n = cloudN(q);
   float thr = mix(0.6, 0.36, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
-  float c = smoothstep(thr, thr + 0.012 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
+  float c = smoothstep(thr, thr + 0.004 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
   vec2 toSun = normalize(SUND.xz + 1e-4) * 0.12;
   vec2 up = -normalize(d.xz + 1e-4) * 0.1;
@@ -366,23 +367,24 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float fol = vnoise(vec2(xm / 2.4, ym / 3.2)) * 0.65 + vnoise(vec2(xm / 0.8, ym / 1.1)) * 0.35;
     dab = mix(0.5, 0.3 + 0.4 * fol, fk);
   } else if (fk > 0.05 && mppD < 1.2 && D0 > 1500.0) {
-    // a distant forested slope seen through binoculars: overlapping rows of fir silhouettes,
-    // flattened by the air between (like layers of cut paper in haze)
+    // a distant forested slope seen through binoculars: soft dabs of canopy in the haze
+    // (single crowns only show where they stand against the sky)
     float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
     float xm = radians(mod(az, 360.0)) * Dr;
     float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
-    float rowH = 9.0;
-    float r = floor(yW / rowH);
-    float t = 0.0, depthK = 0.0;
-    for (int k = 2; k >= 0; k--) {
-      float rr = r - float(k);
-      if (rr < 0.0) continue;
-      t = firAt(vec2(xm + rr * 17.3 + hash12(vec2(rr, 5.0)) * 60.0, yW - rr * rowH), 70.0 + rr, fk, sunSide, 6.0);
-      if (t > 0.0) { depthK = float(k); break; }
+    vec2 q = vec2(xm / 9.0, yW / 6.5);
+    vec2 i = floor(q), f = fract(q);
+    float md = 9.0; vec2 mv = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 pnt = o + 0.15 + 0.7 * vec2(hash12(i + o), hash12(i + o + 4.7));
+      vec2 dv = f - pnt;
+      float dd = dot(dv, dv);
+      if (dd < md) { md = dd; mv = dv; }
     }
-    // rows further up the slope (behind) are paler; gaps show the row behind
-    float tone = t > 0.0 ? 0.33 + 0.24 * (t - 1.0) + depthK * 0.09 : 0.18;
-    dab = mix(0.5, tone, fk);
+    float shoulder = dot(normalize(-mv + 1e-4), normalize(vec2(sunSide * 0.6, 0.8)));
+    float big = vnoise(vec2(xm / 60.0, yW / 35.0));
+    dab = mix(0.5, 0.44 + 0.12 * shoulder * (1.0 - smoothstep(0.1, 0.45, md)) - 0.08 * smoothstep(0.3, 0.6, md) + (big - 0.5) * 0.25, fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
@@ -460,7 +462,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   float edge = 1.0 - smoothstep(0.0, DPP * 2.2, top - el);
   c *= 1.0 - edge * 0.22 * (1.0 - f) * EDGEK;
   // night: town lights near the waterline where the imagery is built-up
-  float night = smoothstep(0.35, 0.95, 1.0 - uDay);
+  float night = smoothstep(0.6, 0.98, 1.0 - uDay);
   if (night > 0.0 && l.urban > 0.04 && l.dmin < 45000.0) {
     // lights sit at fixed points along the shore: each azimuth cell may hold one light, its height
     // measured from that cell's own waterline (so rows don't slant with the shoreline)
@@ -585,7 +587,7 @@ vec4 orcas(float az, float el, bool mirror) {
       float along = x * dir;
       float lip = smoothstep(Lh * 1.15, Lh * 0.7, abs(along + 0.05 * Lh)) * smoothstep(0.45 * size, 0.0, abs(y + 0.08)) * emerge;
       float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
-      float wash = max(lip, wake * (0.4 + 0.6 * emerge)) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
+      float wash = max(lip, wake * emerge) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
       if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(vec3(0.94, 0.95, 0.93) * mix(0.55, 1.0, uDay), clamp(wash, 0.0, 0.95)); }
       // blow: a soft column that rises, leans with the breeze and fades
       if (o.w > 0.0) {
@@ -593,11 +595,11 @@ vec4 orcas(float az, float el, bool mirror) {
         float bx0 = x * dir - Lh * 0.55 - y * 0.12;
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
-        float puff = smoothstep(1.0, 0.45, length(vec2(bx0 / bw, (by - 0.6) * 1.5))) * step(0.0, by) * o.w;
+        float puff = smoothstep(1.0, 0.3, length(vec2(bx0 / bw, (by - 0.55) * 1.25))) * smoothstep(0.0, 0.15, by) * o.w;
         puff *= smoothstep(0.25, 0.6, 0.55 + 0.45 * vnoise(vec2(x, y) * 4.0 + uTime));
         vec3 bc = mix(vec3(0.98, 0.98, 0.96), uCloudLit, 0.25) * mix(0.6, 1.0, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
-        acc.a = max(acc.a, puff * 0.8);
+        acc.a = max(acc.a, puff * 0.7);
       }
     }
   }
@@ -692,6 +694,7 @@ vec3 water(float az, float el, out float dist) {
   // land mirrored in the water beyond this point
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
   L l; float bot, top;
+  SMOOTHNEAR = false;   // reflections don't need the extra taps
   float spread = 0.06 + rough * 0.18 + DPP * 1.2 + abs(degrees(slope.y)) * 1.6;
   int b = hitLand(azr, elr, d, l, bot, top);
   float er = elr;
@@ -707,8 +710,10 @@ vec3 water(float az, float el, out float dist) {
     vec3 lc = landCol(b, l, azr, er, bot, top);
     LSTRETCH = 1.0;
     landRefl = smoothstep(0.0, 1.0, cover) * (1.0 - rough * 0.3);
+    SMOOTHNEAR = true;
     refl = mix(refl, lc * vec3(0.84, 0.88, 0.92), landRefl);
   }
+  SMOOTHNEAR = true;
   // whales mirrored
   if (uOrcaN > 0) { vec4 ow = orcas(az, el, true); refl = mix(refl, ow.rgb, ow.a * 0.6); }
   { vec4 fw = ferry(az, el, true); refl = mix(refl, fw.rgb, fw.a * 0.7); }
@@ -786,8 +791,9 @@ void main() {
       float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
       sil = mix(sil, sil * 1.5 + uSunGlow * 0.2, rim * 0.6 * max(0.0, cos(radians(az - uSun.x))));
       // the beach underfoot: a plain warm wash darkening toward the water, below the eye line
-      vec3 beach = uBeach * mix(0.62, 0.96, smoothstep(-25.0, -2.0, el)) * mix(0.55, 1.0, uDay);
-      float under = smoothstep(-0.6, -2.2, el);
+      vec3 beach = mix(sil, uBeach * 0.78 * mix(0.5, 1.0, uDay), 0.6) * mix(0.8, 1.0, smoothstep(-30.0, -3.0, el));
+      float edgeA = -2.0 - 2.5 * vnoise(vec2(mod(az, 360.0) * 0.35, 4.0));
+      float under = smoothstep(edgeA + 1.5, edgeA - 3.0, el);
       c = mix(sil, beach, under);
     } else {
       c = landCol(b, l, az, el, bot, top);
@@ -795,17 +801,6 @@ void main() {
     EDGEK = 1.0;
   } else if (el < horizon) {
     c = water(az, el, dist);
-    // wash lapping where the water meets each near shore
-    for (int k = 0; k < 6; k++) {
-      L s = layer(k, az);
-      if (!s.has || s.dmin > 1200.0 || s.dmin < dist * 0.6) continue;
-      float be = waterEl(s.dmin);
-      float fa = degrees(1.6 / s.dmin);
-      float lap = 0.5 + 0.5 * sin(uTime * 0.9 + mod(az, 360.0) * 3.0 / max(fa, 0.002) * 0.02);
-      float w = smoothstep(be - fa * (0.6 + 0.8 * lap), be, el) * step(el, be);
-      c = mix(c, mix(uCloudLit, vec3(0.92), 0.5) * mix(0.7, 1.0, uDay), w * 0.45 * (0.55 + 0.45 * vnoise(vec2(mod(az, 360.0) / max(fa, 1e-4), uTime * 0.3))));
-      break;
-    }
   } else {
     c = sky(az, el, false);
   }
