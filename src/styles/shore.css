@@ -238,3 +238,5 @@
 }
 /* in the binocular plate the story sheet and caption identify the pod; the pin would cover the whales */
 .shore.is-binocular .pin { opacity: 0 !important; pointer-events: none !important; }
+/* the story sheet scrolls: fade its lower edge so a cut-off line reads as "more below" */
+.sheet-paper { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 36px), transparent); }

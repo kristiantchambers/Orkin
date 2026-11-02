@@ -67,7 +67,7 @@ float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
   // the plate: land behind the pod laid low, each farther range a little taller so they layer
   float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
-  float layered = 0.05 + 1.3 * pow(lk, 5.0);   // only the far mountains rise behind the near band
+  float layered = 0.05 + 0.45 * pow(lk, 5.0);   // only the far mountains rise a little behind the near band
   return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
@@ -648,7 +648,7 @@ vec4 orcas(float az, float el, bool mirror) {
         float halfW = (0.14 + 0.8 * by * by) * size;
         float side = abs(bx0) / max(halfW, 1e-3);
         float rr = side;
-        float puff = smoothstep(1.0, 0.9, side) * step(0.0, by) * (1.0 - smoothstep(0.55, 1.0, by)) * o.w * 0.9;
+        float puff = smoothstep(1.0, 0.7, side) * step(0.0, by) * (1.0 - smoothstep(0.4, 1.0, by)) * o.w * 0.9;
         vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay) * mix(0.9, 1.0, smoothstep(0.85, 0.4, rr));
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff);
