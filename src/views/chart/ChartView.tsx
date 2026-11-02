@@ -16,7 +16,7 @@ import { DEMO_NOW } from '../../lib/time';
 
 type SheetState = 'peek' | 'half' | 'full';
 
-export default function MapDataView() {
+export default function ChartView() {
   const { state, dispatch, visible } = useStore();
   const mobile = useIsMobile();
   const [mapFailure, setMapFailure] = useState<string | null>(() => (hasWebGL() ? null : 'WebGL is not available'));
@@ -88,7 +88,7 @@ export default function MapDataView() {
       <main id="main" className="explore explore--mobile">
         <div className="explore__map">
           {map}
-          <div className="explore__mapbar"><SeaToggle />{!mapFailure && regionJump}</div>
+          <div className="explore__mapbar">{!mapFailure && regionJump}</div>
         </div>
         <div className={`sheet sheet--${sheet}`} role="region" aria-label="Reports and filters">
           <button
@@ -135,13 +135,11 @@ export default function MapDataView() {
         {map}
         {!mapFailure && (
           <div className="explore__mapbar">
-            <SeaToggle />
             <FilterBar />
           </div>
         )}
         {mapFailure && (
           <div className="explore__mapbar explore__mapbar--static">
-            <SeaToggle />
             <FilterBar />
           </div>
         )}
@@ -160,12 +158,3 @@ export default function MapDataView() {
   );
 }
 
-function SeaToggle() {
-  const { dispatch } = useStore();
-  return (
-    <div className="sea-mode sea-mode--map" role="radiogroup" aria-label="Explore view">
-      <button role="radio" aria-checked="false" className="sea-mode__btn" onClick={() => dispatch({ type: 'exploreMode', mode: 'sea' })}>Sea</button>
-      <button role="radio" aria-checked="true" className="sea-mode__btn">Map &amp; data</button>
-    </div>
-  );
-}

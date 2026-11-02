@@ -1,0 +1,30 @@
+<!doctype html><html><head><style>html,body,#v{margin:0;height:100%;background:#000}</style></head><body><div id="v"></div><script type="module">
+import { ShorelineScene } from '/src/shoreline/ShorelineScene.ts';
+const q = new URLSearchParams(location.search);
+const host = document.getElementById('v');
+const m = await (await fetch('/shoreline/manifest.json')).json();
+const s = new ShorelineScene(host, { onProgress: (f, l) => console.log('progress', f, l) });
+window.scene = s;
+await s.init(m, q.get('v') || 'owen-beach');
+if (q.get('dbg')) {
+  const tsl = await import('three/tsl');
+  const mat = s.ocean.mesh.material;
+  if (q.get('dbg') === 'red') mat.colorNode = tsl.vec3(1, 0, 0);
+  if (q.get('dbg') === 'flat') { mat.colorNode = tsl.vec3(1, 0, 0); mat.positionNode = null; }
+  mat.needsUpdate = true;
+  console.log('ocean visible', s.ocean.mesh.visible, 'children', s.scene.children.length, 'mat', mat.type);
+}
+const t = q.get('t') ? Date.parse(q.get('t')) : Date.parse('2026-10-24T16:40:00-07:00');
+s.setTime(t);
+if (q.get('yaw')) s.look(+q.get('yaw'), q.get('fov') ? +q.get('fov') : undefined, q.get('pitch') ? +q.get('pitch') : undefined, true);
+if (q.get('pod')) {
+  const THREE = await import('three/webgpu');
+  const p = s.toWorld(47.324, -122.53);
+  s.pod.show(p, +(q.get('podheading') || 270), +(q.get('pod')));
+  for (let i = 0; i < +(q.get('podt') || 22); i++) s.pod.update(0.1, new THREE.Vector3(0.5, 0, -0.8));
+  s.look(+(q.get('yaw') || 0), +(q.get('fov') || 6), -0.5, true);
+  s.render();
+  setTimeout(() => (window.done = 'pod'), 3000);
+} else s.setRunning(true);
+setTimeout(() => (window.done = s.backend), 2500);
+</script></body></html>

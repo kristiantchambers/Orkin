@@ -6,9 +6,10 @@ import { DEMO_NOW, DEMO_START, HOUR, MINUTE, toMs } from '../lib/time';
 import { POPULATION_LABEL, regionName } from '../lib/labels';
 import { loadPrefs, savePrefs, type AlertRule, type Prefs } from './prefs';
 
-export type View = 'explore' | 'patterns' | 'listening' | 'sources';
+export type View = 'shore' | 'chart' | 'patterns' | 'listening' | 'sources';
 export const VIEWS: { id: View; label: string }[] = [
-  { id: 'explore', label: 'Explore' },
+  { id: 'shore', label: 'Shoreline' },
+  { id: 'chart', label: 'Chart' },
   { id: 'patterns', label: 'Patterns' },
   { id: 'listening', label: 'Listening' },
   { id: 'sources', label: 'Sources' },
@@ -42,13 +43,12 @@ interface State {
   prefs: Prefs;
   toasts: Toast[];
   savedOpen: boolean;
-  introOpen: boolean;
+  /** shoreline vantage being viewed */
+  vantageId: string;
+  /** shoreline view is looking through binoculars at the selected report */
+  binocular: boolean;
   /** increments to ask the map to fit a region */
   focusRequest: { regionId: RegionId | null; n: number };
-  /** Explore shows the 3D sea by default; the 2D map & data view on request */
-  exploreMode: 'sea' | 'map';
-  /** report whose artistic sea-level impression is open */
-  impressionId: string | null;
 }
 
 type Action =
@@ -68,14 +68,14 @@ type Action =
   | { type: 'toast'; toast: Toast }
   | { type: 'dismissToast'; id: string }
   | { type: 'savedOpen'; open: boolean }
-  | { type: 'introOpen'; open: boolean }
+  | { type: 'vantage'; id: string }
+  | { type: 'binocular'; on: boolean }
   | { type: 'focusRegion'; regionId: RegionId | null }
-  | { type: 'exploreMode'; mode: 'sea' | 'map' }
-  | { type: 'impression'; id: string | null };
+;
 
 const viewFromHash = (): View => {
   const h = typeof location !== 'undefined' ? location.hash.replace(/^#\/?/, '') : '';
-  return (VIEWS.find((v) => v.id === h)?.id ?? 'explore') as View;
+  return (VIEWS.find((v) => v.id === h)?.id ?? 'shore') as View;
 };
 
 function init(): State {
@@ -94,17 +94,16 @@ function init(): State {
     prefs,
     toasts: [],
     savedOpen: false,
-    introOpen: !prefs.introSeen,
+    vantageId: new URLSearchParams(location.search).get('vantage') ?? 'owen-beach',
+    binocular: false,
     focusRequest: { regionId: prefs.savedRegion, n: 0 },
-    exploreMode: new URLSearchParams(location.search).get('mode') === 'map' ? 'map' : 'sea',
-    impressionId: null,
   };
 }
 
 function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'view':
-      return { ...s, view: a.view, playing: a.view === 'explore' ? s.playing : false };
+      return { ...s, view: a.view, binocular: false, playing: a.view === 'chart' || a.view === 'shore' ? s.playing : false };
     case 'loading':
       return { ...s, status: 'loading', error: null };
     case 'loaded':
@@ -116,7 +115,7 @@ function reducer(s: State, a: Action): State {
     case 'resetFilters':
       return { ...s, filters: DEFAULT_FILTERS };
     case 'select':
-      return { ...s, selectedId: a.id };
+      return { ...s, selectedId: a.id, binocular: a.id ? s.binocular : false };
     case 'cursor': {
       const cursor = Math.min(DEMO_NOW, Math.max(DEMO_START, a.cursor));
       return { ...s, cursor, playing: cursor >= DEMO_NOW ? false : s.playing };
@@ -151,14 +150,13 @@ function reducer(s: State, a: Action): State {
       return { ...s, toasts: s.toasts.filter((t) => t.id !== a.id) };
     case 'savedOpen':
       return { ...s, savedOpen: a.open };
-    case 'introOpen':
-      return { ...s, introOpen: a.open, prefs: a.open ? s.prefs : { ...s.prefs, introSeen: true } };
+    case 'vantage':
+      return { ...s, vantageId: a.id, binocular: false };
+    case 'binocular':
+      return { ...s, binocular: a.on && !!s.selectedId, playing: false };
     case 'focusRegion':
       return { ...s, focusRequest: { regionId: a.regionId, n: s.focusRequest.n + 1 } };
-    case 'exploreMode':
-      return { ...s, exploreMode: a.mode };
-    case 'impression':
-      return { ...s, impressionId: a.id, playing: a.id ? false : s.playing };
+
   }
 }
 
@@ -200,7 +198,7 @@ function useStoreValue() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const setView = useCallback((view: View) => {
-    if (viewFromHash() !== view) history.pushState(null, '', view === 'explore' ? '#/' : `#/${view}`);
+    if (viewFromHash() !== view) history.pushState(null, '', view === 'shore' ? '#/' : `#/${view}`);
     dispatch({ type: 'view', view });
     window.scrollTo({ top: 0 });
   }, []);
@@ -272,7 +270,7 @@ function useStoreValue() {
       if (toMs(r.observedAt) > s.cursor) dispatch({ type: 'cursor', cursor: DEMO_NOW });
     }
     dispatch({ type: 'select', id });
-    if (s.view !== 'explore') setView('explore');
+    if (s.view !== 'chart' && s.view !== 'shore') setView('chart');
   }, [setView]);
 
   const visible = useMemo(

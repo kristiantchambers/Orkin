@@ -10,8 +10,11 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "check:data": "node --experimental-strip-types scripts/check-data.ts",
+    "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "build:offline-water": "node scripts/build-offline-water.mjs",
-    "build:relief": "node scripts/build-relief.mjs"
+    "build:relief": "node scripts/build-relief.mjs",
+    "bake:shoreline": "node scripts/bake-shoreline.mjs",
+    "build:orca": "node scripts/build-orca.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -31,6 +34,8 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "geotiff": "^3.0.5",
+    "jpeg-js": "^0.4.4",
     "pbf": "^5.1.2",
     "pngjs": "^7.0.0",
     "typescript": "5.9",

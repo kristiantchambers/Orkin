@@ -10,7 +10,7 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/explore.css';
 import './styles/views.css';
-import './styles/sea.css';
+import './styles/shore.css';
 import App from './App';
 
 createRoot(document.getElementById('root')!).render(

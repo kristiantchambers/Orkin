@@ -75,7 +75,7 @@ export function SavedDrawer() {
           </div>
           {prefs.savedRegion && (
             <div className="drawer__row">
-              <button className="btn btn--sm" onClick={() => { dispatch({ type: 'filters', patch: { regions: [prefs.savedRegion!] } }); dispatch({ type: 'focusRegion', regionId: prefs.savedRegion }); close(); if (state.view !== 'explore') location.hash = '#/'; }}>
+              <button className="btn btn--sm" onClick={() => { dispatch({ type: 'filters', patch: { regions: [prefs.savedRegion!] } }); dispatch({ type: 'focusRegion', regionId: prefs.savedRegion }); close(); if (state.view !== 'chart') location.hash = '#/chart'; }}>
                 Show reports in {regionName(prefs.savedRegion)}
               </button>
               <button className="btn btn--ghost btn--sm" onClick={() => dispatch({ type: 'prefs', patch: { savedRegion: null } })}>Clear</button>
