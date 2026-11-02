@@ -52,8 +52,8 @@ export class Panorama {
   /** degrees; yaw is unwrapped so turning is continuous */
   yaw = 0;
   pitch = 2.0;
-  hfov = 46;
-  private target = { yaw: 0, pitch: 2.0, hfov: 46 };
+  hfov = 52;
+  private target = { yaw: 0, pitch: 2.0, hfov: 52 };
   private running = false;
   private raf = 0;
   private last = 0;
@@ -185,7 +185,7 @@ export class Panorama {
     while (rel - mid < -180) rel += 360;
     const half = (this.arc.max - this.arc.min) / 2;
     // keep most of the frame over water: the near shore may only frame the edge
-    const margin = Math.min(hfov * 0.5, half);
+    const margin = Math.min(hfov * 0.42, half);
     const c = Math.max(this.arc.min + margin, Math.min(this.arc.max - margin, rel));
     return y + (c - rel);
   }
@@ -212,7 +212,7 @@ export class Panorama {
 
   defaultFov() {
     const w = this.host.clientWidth || 1200, h = this.host.clientHeight || 800;
-    return w / h < 0.9 ? 30 : 46;
+    return w / h < 0.9 ? 30 : 52;
   }
 
   get heading() {
