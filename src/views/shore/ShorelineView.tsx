@@ -33,6 +33,9 @@ export function ShorelineView() {
   const [hfov, setHfov] = useState(80);
   const [sunAlt, setSunAlt] = useState(12);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [painted, setPainted] = useState(() => {
+    try { return localStorage.getItem('orkin.painted') !== '0'; } catch { return true; }
+  });
   const reduced = useReducedMotion();
   const pageVisible = usePageVisible();
   const mobile = useIsMobile();
@@ -85,6 +88,12 @@ export function ShorelineView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, vantage?.id]);
+
+  // ── painted plate or photographic rendering ──
+  useEffect(() => {
+    sceneRef.current?.setPainted(painted);
+    try { localStorage.setItem('orkin.painted', painted ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [painted, status]);
 
   // ── time of day follows the demo clock (drag the light) ──
   useEffect(() => {
@@ -367,7 +376,12 @@ export function ShorelineView() {
             compact={mobile}
           />
         )}
-        <LightRibbon phase={phase} sunAlt={sunAlt} />
+        <LightRibbon phase={phase} sunAlt={sunAlt}>
+          <div className="look-toggle" role="radiogroup" aria-label="Rendering style">
+            <button role="radio" aria-checked={painted} onClick={() => setPainted(true)}>Painted</button>
+            <button role="radio" aria-checked={!painted} onClick={() => setPainted(false)}>Photographic</button>
+          </div>
+        </LightRibbon>
       </div>
 
       {selectedReport && selected && <StorySheet report={selectedReport} vr={selected} onClose={() => dispatch({ type: 'select', id: null })} />}

@@ -26,7 +26,7 @@ function skyColor(alt: number) {
 }
 
 /** Time as light: drag the sun (or moon) along a ribbon coloured by the real sky. */
-export function LightRibbon({ phase, sunAlt }: { phase: string; sunAlt: number }) {
+export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt: number; children?: React.ReactNode }) {
   const { state, dispatch, visible } = useStore();
   const track = useRef<HTMLDivElement>(null);
   const cursor = state.cursor;
@@ -76,6 +76,7 @@ export function LightRibbon({ phase, sunAlt }: { phase: string; sunAlt: number }
         {!atLatest && (
           <button className="light__now" onClick={() => dispatch({ type: 'cursor', cursor: DEMO_NOW })}>Back to now</button>
         )}
+        <span className="light__end">{children}</span>
       </div>
       <div
         className="light__track"

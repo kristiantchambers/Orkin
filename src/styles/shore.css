@@ -219,3 +219,10 @@
 .sheet-paper .vshape--machine-flagged { color: #8a6417; }
 .shore.is-binocular .pin:not(.is-selected) { opacity: 0 !important; pointer-events: none !important; }
 @media (max-width: 860px) { .light__demo { display: none; } .light__phase { font-size: 13px; } }
+.light__end { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.light__now { margin-left: 0; }
+.light__row:has(.light__now) .light__end { margin-left: 16px; }
+.look-toggle { display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid rgba(246, 241, 231, 0.35); background: rgba(8, 12, 18, 0.25); }
+.look-toggle button { height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: rgba(246, 241, 231, 0.75); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.look-toggle button[aria-checked='true'] { background: rgba(246, 241, 231, 0.9); color: #1c2330; }
+@media (max-width: 860px) { .look-toggle button { padding: 0 7px; font-size: 10px; } }

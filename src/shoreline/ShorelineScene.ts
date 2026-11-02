@@ -7,6 +7,7 @@ import { Ocean } from './ocean';
 import { SkyRig } from './sky';
 import { makeSkyRadiance } from './skyModel';
 import { Pod } from './orcas';
+import { painterly } from './painterly';
 import { ReportAreas } from './areas';
 import { toLocal, curvatureDropM } from '../lib/geo';
 
@@ -59,6 +60,11 @@ export class ShorelineScene {
   private fftAcc = 0;
   private grain = uniform(0);
   readonly exposure = uniform(1.45);
+  /** 1 = painted plate, 0 = photographic */
+  readonly paint = uniform(1);
+  private paintTarget = 1;
+  private nightU = uniform(0);
+  private timeU = uniform(0);
   private wind = new THREE.Vector3(0.55, 0, -0.8);
   yaw = 0; // radians, 0 = north, positive = clockwise (east)
   pitch = -0.025;
@@ -141,7 +147,7 @@ export class ShorelineScene {
     const aa = smaa(graded);
     const grain = this.grain;
     this.pipeline.outputNode = Fn(() => {
-      const c0 = aa.getTextureNode().toVar();
+      const c0 = painterly(aa.getTextureNode() as never, scenePass.getTextureNode('depth') as never, this.paint, this.nightU, this.timeU).toVar();
       // golden-hour grade: slight desaturation, warm highlights, cool shadows, soft S-curve
       const lum = c0.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
       const desat = mix(vec3(lum), c0.rgb, float(0.8));
@@ -164,6 +170,7 @@ export class ShorelineScene {
 
   setTime(ms: number) {
     this.sky.setTime(ms);
+    this.nightU.value = 1 - this.sky.daylight;
     // the glitter path follows whichever light is up: the sun by day, the moon by night
     const moonLit = this.sky.sunAlt < -2 && this.sky.moonLight.intensity > 0.01;
     if (moonLit) {
@@ -176,6 +183,15 @@ export class ShorelineScene {
       this.ocean.sunGain.value = this.sky.sun.intensity / 5.2;
     }
     if (!this.running) this.render();
+  }
+
+  /** Painted (watercolour plate) or photographic rendering. */
+  setPainted(on: boolean) {
+    this.paintTarget = on ? 1 : 0;
+    if (!this.running || this.opts.reducedMotion) {
+      this.paint.value = this.paintTarget;
+      this.render();
+    }
   }
 
   /** Local (x, y, z) of a lon/lat on the sea surface, curvature included. */
@@ -270,6 +286,8 @@ export class ShorelineScene {
     }
     this.pod.update(dt, this.wind);
     this.grain.value = (this.clock * 37.0) % 100;
+    this.timeU.value = this.clock;
+    this.paint.value += (this.paintTarget - this.paint.value) * (1 - Math.exp(-dt * 3));
     this.render();
     this.onFrame?.();
   };

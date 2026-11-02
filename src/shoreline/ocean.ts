@@ -103,7 +103,7 @@ export class Ocean {
       const wb = smoothstep(40, 600, d).mul(0.7).add(0.25);
       const wc = float(1).sub(smoothstep(4, 90, d)).mul(0.6);
       // far away the surface averages out: flatten normals and widen the glitter
-      const flat = smoothstep(800, 14000, d);
+      const flat = smoothstep(350, 6000, d);
       const nx = a.x.mul(wa).add(b.x.mul(wb)).add(c.x.mul(wc)).mul(float(1).sub(flat.mul(0.7)));
       const nz = a.z.mul(wa).add(b.z.mul(wb)).add(c.z.mul(wc)).mul(float(1).sub(flat.mul(0.7)));
       const n = normalize(vec3(nx, 1, nz));
