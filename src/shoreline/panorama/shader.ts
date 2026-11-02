@@ -67,7 +67,7 @@ float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
   // the plate: land behind the pod laid low, each farther range a little taller so they layer
   float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
-  float layered = 0.05 + 0.55 * lk * lk;
+  float layered = 0.05 + 1.3 * pow(lk, 5.0);   // only the far mountains rise behind the near band
   return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
@@ -617,7 +617,7 @@ vec4 orcas(float az, float el, bool mirror) {
       // grey saddle patch just behind the fin
       float sxF = (x * dir + 0.15 * Lh) / Lh;
       float saddle = body * smoothstep(0.02, -0.05, sxF) * smoothstep(-0.55, -0.4, sxF) * step(back * 0.45, y);
-      c = mix(c, vec3(0.55, 0.57, 0.6) * mix(0.6, 1.0, uDay), saddle * 0.8);
+      c = mix(c, vec3(0.62, 0.63, 0.66) * mix(0.6, 1.0, uDay), saddle * 0.95);
       // a glimpse of the white eye patch, just at the waterline near the head
       vec2 ep = vec2((sx - 0.6) / 0.17, (y - back * 0.3) / max(back * 0.2, 1e-3));
       float eye = body * step(dot(ep, ep), 1.0) * smoothstep(0.45, 0.8, emerge);
@@ -625,7 +625,7 @@ vec4 orcas(float az, float el, bool mirror) {
       // wet sheen along the top edge, catching the sky
       float sheen = smoothstep(back - mpp * 2.5, back, y) * body + smoothstep(fy - 0.02, fy, 0.0) * 0.0;
       c += mix(uHorizon, uCloudLit, 0.5) * 0.07 * step(back - mpp * 1.5, y) * body;   // one flat lit edge, no gloss
-      acc = vec4(mirror ? mix(c, uWater, 0.45) : c, mirror ? step(0.35, vnoise(vec2(x * 1.5, y * 14.0 + uTime))) * 0.7 : 1.0);
+      acc = vec4(mirror ? mix(c, uWater, 0.45) : c, mirror ? 0.6 : 1.0);
     }
     if (!mirror) {
       // white water where the body breaks the surface
@@ -639,18 +639,16 @@ vec4 orcas(float az, float el, bool mirror) {
       if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(mix(uWater, vec3(0.94, 0.95, 0.93), 0.7) * mix(0.55, 1.0, uDay), clamp(wash * 0.65, 0.0, 0.7)); }
       // blow: a soft column that rises, leans with the breeze and fades
       if (o.w > 0.0) {
-        float hb = 3.6 * size * (0.4 + 0.6 * (1.0 - o.w));
+        float hb = 4.4 * size * (0.45 + 0.55 * (1.0 - o.w));
         float bx0 = x * dir - Lh * 0.55 - y * 0.12;
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
         // a flared plume: narrow at the blowhole, opening upward, rounded and ragged at the top
-        // a column that blooms into a soft, bushy crown
-        float halfW = (0.1 + 0.35 * by) * size;
-        float cone = max(abs(bx0) / max(halfW, 1e-3), by / 0.8);
-        vec2 cp = vec2(bx0 / (0.55 * size), (by - 0.78) / 0.3);
-        float crownR = 1.0 + (vnoise(vec2(atan(cp.y, cp.x) * 2.0, uTime * 0.4)) - 0.5) * 0.35;
-        float rr = min(cone, length(cp) / crownR);
-        float puff = smoothstep(1.0, 0.94, rr) * step(0.0, by) * o.w * 0.92;
+        // a plume: a narrow column that fans out and thins away at the top
+        float halfW = (0.14 + 0.8 * by * by) * size;
+        float side = abs(bx0) / max(halfW, 1e-3);
+        float rr = side;
+        float puff = smoothstep(1.0, 0.9, side) * step(0.0, by) * (1.0 - smoothstep(0.55, 1.0, by)) * o.w * 0.9;
         vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay) * mix(0.9, 1.0, smoothstep(0.85, 0.4, rr));
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff);
@@ -775,6 +773,7 @@ vec3 water(float az, float el, out float dist) {
   float cosT = max(0.0, sin(radians(-el)));
   float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
   F = mix(F, 1.0, 0.12);
+  F = mix(F, 0.38, uBino);   // the plate: water keeps its own blue-grey tone
   vec3 body = uWater * (0.9 + 0.2 * n1) * mix(1.0, 0.75, landRefl * 0.3);
   vec3 c = mix(body, refl, clamp(F + 0.04 * (stroke - 0.5), 0.0, 1.0));
   // brush streaks: lighter where the surface tilts to the bright sky
@@ -845,7 +844,6 @@ void main() {
       vec3 sil = mix(uOpen * 0.8, uForest * 0.82, fk);
       sil = mix(sil * 0.62, uHazeAway * 0.3, 0.2 + 0.25 * (1.0 - uDay));
       float v = clamp((el - bot) / max(top - bot, 1e-3), 0.0, 1.0);
-      sil *= mix(0.86, 1.06, v);
       // a little warm rim where a low sun grazes the top edge
       float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
       sil = mix(sil, sil * 1.5 + uSunGlow * 0.2, rim * 0.6 * max(0.0, cos(radians(az - uSun.x))));
@@ -858,6 +856,15 @@ void main() {
       c = landCol(b, l, az, el, bot, top);
     }
     EDGEK = 1.0;
+    // anti-alias the ridge crest: blend with whatever lies just above it (farther land or sky)
+    float cov = clamp((top - el) / DPP + 0.5, 0.0, 1.0);
+    if (cov < 1.0) {
+      L l3; float b3b, b3t;
+      float above = top + DPP * 0.75;
+      int b3 = hitLand(az, above, 0.0, l3, b3b, b3t);
+      vec3 behind = b3 >= 0 ? landCol(b3, l3, az, above, b3b, b3t) : sky(az, above, false);
+      c = mix(behind, c, cov);
+    }
   } else if (el < horizon) {
     c = water(az, el, dist);
   } else {
