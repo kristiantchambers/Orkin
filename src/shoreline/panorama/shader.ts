@@ -206,8 +206,8 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
         float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
         float ym = radians(el - tp) * x.dtop;
         xm = radians(AZW(az)) * Dr;
-        ym /= max(0.05, smoothstep(0.5, 5.0, radians(x.top - wl) * x.dtop));
-        if (ym > 0.0 && firAt(vec2(xm, ym), float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), 0.0, 0.0) > 0.0) {
+        float taper = smoothstep(2.0, 6.0, radians(x.top - wl) * x.dtop);
+        if (taper > 0.5 && ym > 0.0 && firAt(vec2(xm, ym), float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), 0.0, 0.0) > 0.0) {
           l = x; bot = bt; top = el + DPP * 0.5; return b;
         }
         hm = 0.0;
@@ -463,8 +463,8 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
   // snow on the high peaks (Rainier, the Olympics), from the pixel's real height above the sea
   float hm = radians(el - waterEl(d)) * d / exagAt(d) + d * d / (2.0 * RE);
-  float snowLine = 1500.0 + 300.0 * vnoise(vec2(AZW(az) * 6.0, 1.0));
-  float snow = smoothstep(snowLine, snowLine + 250.0, hm) * step(20000.0, d);
+  float snowLine = 1600.0 + 250.0 * vnoise(vec2(AZW(az) * 1.2, 1.0));
+  float snow = smoothstep(snowLine, snowLine + 120.0, hm) * step(20000.0, d);
   vec3 snowCol = mix(vec3(0.72, 0.76, 0.86), vec3(1.0, 0.97, 0.92) * mix(1.0, 1.15, golden), clamp(light * sunUp + 0.25 * (1.0 - sunUp), 0.0, 1.0)) * mix(0.35, 1.0, uDay);
   base = mix(base, snowCol, snow * 0.9);
   // aerial perspective
@@ -473,7 +473,10 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   f = mix(f, 1.0, 0.0);
   // on clear days the far mountains stay legible (poster contrast); haze and cloud flatten them
   float fmax = mix(0.66, 0.95, clamp(max(uHaze * 1.2, uCover * 0.9) + uMist, 0.0, 1.0));
-  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, fmax));
+  // through binoculars, the air between you and a far shore shows: it pales behind the subject
+  float zoomAir = smoothstep(12.0, 3.0, uHfov) * smoothstep(1200.0, 2500.0, d);
+  f = max(f, zoomAir * 0.5);
+  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, max(fmax, zoomAir * 0.55)));
   // low mist pooling against the water, most on mornings in the plan
   float hAbove = radians(el - waterEl(d)) * d / exagAt(d);
   c = mix(c, mistCol(az), mistAt(az, hAbove, d));
@@ -565,7 +568,7 @@ vec4 orcas(float az, float el, bool mirror) {
     float y = radians(el - wy) * d;
     float mpp = radians(DPP) * d;
     float size = ob.y;
-    if (mirror) { y = -y - mpp; x += (vnoise(vec2(y * 9.0, uTime * 3.0)) - 0.5) * 0.5 * size; }
+    if (mirror) { y = -y - mpp; }
     float dir = sin(radians(ob.x)) >= 0.0 ? 1.0 : -1.0;      // which way the head points on screen
     float foreshort = mix(0.35, 1.0, abs(sin(radians(ob.x))));
     float Lh = 2.7 * size * foreshort;
@@ -615,10 +618,10 @@ vec4 orcas(float az, float el, bool mirror) {
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
         float rr = length(vec2(bx0 / bw, (by - 0.55) * 1.25)) + (vnoise(vec2(x, y) * 3.0 + uTime) - 0.5) * 0.25;
-        float puff = smoothstep(1.0, 0.92, rr) * smoothstep(0.0, 0.08, by) * o.w;
+        float puff = smoothstep(1.0, 0.86, rr) * smoothstep(0.0, 0.08, by) * o.w * mix(0.55, 0.85, smoothstep(1.0, 0.3, by));
         vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
-        acc.a = max(acc.a, puff * 0.9);
+        acc.a = max(acc.a, puff);
       }
     }
   }
@@ -713,7 +716,7 @@ vec3 water(float az, float el, out float dist) {
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
   L l; float bot, top;
   SMOOTHNEAR = false;   // reflections don't need the extra taps
-  float spread = 0.06 + rough * 0.18 + DPP * 1.2 + abs(degrees(slope.y)) * 1.6;
+  float spread = 0.08 + rough * 0.2 + DPP * 2.0 + abs(degrees(slope.y)) * 2.5;
   int b = hitLand(azr, elr, d, l, bot, top);
   float er = elr;
   L l2; float bot2, top2;
@@ -741,9 +744,9 @@ vec3 water(float az, float el, out float dist) {
   float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
   F = mix(F, 1.0, 0.12);
   vec3 body = uWater * (0.9 + 0.2 * n1) * mix(1.0, 0.75, landRefl * 0.3);
-  vec3 c = mix(body, refl, clamp(F + 0.08 * (stroke - 0.5), 0.0, 1.0));
+  vec3 c = mix(body, refl, clamp(F + 0.04 * (stroke - 0.5), 0.0, 1.0));
   // brush streaks: lighter where the surface tilts to the bright sky
-  c *= 1.0 + (stroke - 0.5) * 0.1 * (1.0 - landRefl * 0.6);
+  c *= 1.0 + (stroke - 0.5) * 0.05 * (1.0 - landRefl * 0.6);
   // glitter: physical sparkle near, a broad path far
   vec3 rd = dirOf(azr, elr);
   float lightAlt = uSun.y > -1.5 ? uSun.y : uMoon.y;
