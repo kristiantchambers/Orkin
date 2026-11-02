@@ -59,7 +59,7 @@ Each adapter normalizes its source into `SightingReport` (see `src/data/types.ts
 
 The Shoreline view needs no data feed beyond reports, but each report needs reliable coordinates and a location uncertainty. Bearing and distance from the vantage (`src/lib/geo.ts`), the compass ribbon and the soft areas all come from `latitude`, `longitude` and `precisionRadiusM`. A live adapter must never round or invent precision. If a source gives only a place name, map it to an area with a large radius.
 
-New vantages are added in `src/data/vantages.json` and baked with `npm run bake:shoreline <id>` (USGS 3DEP and USGS orthoimagery, both public domain). Vantages should be public shorelines with legal access.
+New vantages are added in `src/data/vantages.json` and baked with `npm run bake:shoreline <id>` then `npm run build:panorama <id>` (USGS 3DEP and USGS orthoimagery, both public domain). Vantages should be public shorelines with legal access.
 
 ## Alerts
 

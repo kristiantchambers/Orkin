@@ -25,20 +25,23 @@ npm run check:data # every report and every possible group link stays over water
 
 No API keys or paid services. All terrain, imagery and chart data the app needs is baked into `public/`. Live OpenFreeMap tiles and AWS Terrain Tiles hillshade are optional extras on the chart; without them it falls back to its baked layers.
 
-URL switches for testing: `?vantage=lincoln-park` (or `point-robinson`, `lime-kiln`), `?nowebgl` (simulate no WebGL), `?offline` (chart without remote tiles), `?demoError` (error state once). `dev/shore.html` is a bare harness for the 3D scene.
+URL switches for testing: `?vantage=lincoln-park` (or `point-robinson`, `lime-kiln`), `?nowebgl` (simulate no WebGL), `?offline` (chart without remote tiles), `?demoError` (error state once). `dev/pano.html?t=…&yaw=…&fov=…&v=…` renders the panorama alone.
 
 ## What's inside
 
 ### Shoreline (front door)
-- **Real geography.** USGS 3DEP 1/3″ elevation and USGS/NAIP orthoimagery in three tiers: about 2.6 km at 1.3 m/px around the beach, 18 km for the neighboring shores, and a 150–200 km tile reaching the Olympics. Earth curvature is applied. In the San Juans, Canadian terrain uses Terrarium elevation with neutral coloring, because there is no public-domain imagery for it.
-- **Real light.** The sun and moon are positioned from tested algorithms (NOAA solar, Meeus lunar) for the vantage and the demo time. Lighting runs through a Preetham sky, golden-hour haze that thins with altitude, eye adaptation when you look toward a low sun, a moonlit glitter path at night, and stars.
-- **Living water.** A Tessendorf FFT ocean, computed in a Web Worker and normalized to a calm late-October Puget Sound. Reflections come analytically from the same sky model. It adds sun or moon glitter, crest scattering and foam.
-- **Reports in the view.** Restrained pins and soft areas on the water, sized to each report's location uncertainty. A compass ribbon summarizes them, for example *"3 reports · N · 1–2 km · 22 min ago"*. A generated headline gives the story relative to where you stand.
-- **Drag the light.** A thin time ribbon colored by the real sky over the week (night, blue hour, golden hour, day). It works with a pointer or the keyboard, and has play/pause and *Back to now*.
+The shoreline is a **painted panorama built from real terrain**, not a 3D scene: one full-screen WebGL 2 shader paints every pixel from ridgelines traced out of the elevation data.
+
+- **Real ridgelines.** `scripts/build-panorama.mjs` casts a ray every 0.025° of bearing from the vantage out to 300 km over USGS 3DEP elevation (near and mid tiers) and a 150–200 km far tier, with Earth curvature and refraction. Land along each ray is binned into nine distance bands, each keeping its ridge angle, where it meets the water, the hillside's surface normal, and whether the orthoimagery reads as forest or built-up. That is how Vashon, Maury, the Kitsap shore, the Olympics and Mount Rainier appear where they really are.
+- **Painted, with a few declared liberties.** Distant ridges (beyond about 2 km) are drawn up to 1.6× taller than life, as panorama painters do; bearings and everything on the water are exact. Conifer crowns are added along forested ridgelines (the DEM is bare earth), and the hillside light comes from the real terrain normal and the real sun.
+- **Real light, illustrative weather.** The sun and moon (with its phase) are positioned from tested algorithms (NOAA solar, Meeus lunar). Palettes follow the solar altitude from noon through golden hour, blue hour and night. The week's weather (fog mornings, an overcast day, a clear one, broken cloud) is an **illustrative sequence**, labelled as such next to the time.
+- **Water that behaves.** The calm Sound mirrors the land and sky beyond each point, broken by ripples near you and by breeze lanes further out. It has a glitter path under the sun or moon, mist banks that pool against the shores, and at night the town lights from built-up shoreline with their reflections.
+- **Reports in the view.** Restrained pins and soft painted washes on the water, sized to each report's location uncertainty. A compass ribbon summarizes them, for example *"3 reports · N · 1–2 km · 22 min ago"*, and a generated headline tells the story relative to where you stand.
+- **Drag the light.** A thin time ribbon colored by the real sky over the week. It works with a pointer or the keyboard, and has play/pause and *Back to now*.
 - **Story sheet.** A paper-and-ink sheet with the excerpt, facts, distance and direction from you, the group's week, and **Kin**: pod and family context with illustrated fin and saddle portraits.
-- **Binoculars.** *Look through binoculars* turns and zooms to the report and plays a clearly labeled **artistic impression**: a modeled, rigged orca pod sized to the report, surfacing, blowing and leaving foam rings. Orcas are never placed anywhere except the reported location, and only in this labeled mode.
+- **Binoculars.** *Look through binoculars* turns and zooms to the report and paints a clearly labeled **artistic impression**: a pod sized to the report surfacing in a staggered rhythm (blows, backs, tall male and swept female fins, white water and broken reflections). Orcas are never drawn anywhere except the reported location, and only in this labeled mode.
 - **Four vantages.** Owen Beach, Point Robinson, Lincoln Park and Lime Kiln Point, chosen with a picker.
-- **Rendering.** Three.js `WebGPURenderer` with TSL; it falls back to WebGL2 automatically. Post-processing is bloom → ACES → SMAA → grain and vignette. Device pixel ratio is capped, rendering pauses when the tab is hidden or another view is open, and reduced-motion users get still frames.
+- **Light to run.** About 1.5 MB of baked profile per vantage and no 3D engine. Resolution is capped, rendering pauses when the tab is hidden or another view is open, and reduced-motion users get still frames.
 
 ### Chart (the Living Chart)
 - Paper, sepia relief, and **watercolor depth washes baked from real bathymetry**. It has engraved isobaths (10–200 m), land contours, sparse soundings, an ink coastline with classic offset waterlines, serif labels and a compass rose.
@@ -52,20 +55,17 @@ These pages are restyled on paper. **Patterns** shows a year of illustrative dat
 
 | What | Source | License | Where |
 |---|---|---|---|
-| Elevation (US) | USGS 3D Elevation Program, 1/3 arc-second DEM (COGs on AWS) | Public domain | `public/shoreline/*-height.png` |
-| Orthoimagery (US) | USGS The National Map *USGS Imagery Only* (NAIP-based) | Public domain | `public/shoreline/*-image.jpg` |
+| Elevation (US) | USGS 3D Elevation Program, 1/3 arc-second DEM (COGs on AWS) | Public domain | `data/shoreline/*-height.png` → `public/shoreline/*/panorama.bin` |
+| Orthoimagery (US) | USGS The National Map *USGS Imagery Only* (NAIP-based), used to classify forest and built-up land | Public domain | `data/shoreline/*-image.jpg` |
 | Elevation outside the US, bathymetry | AWS Terrain Tiles (Mapzen; SRTM, GMTED, ETOPO1, NOAA, CDEM…) | Open, attribution | `data/salish-relief.*`, `public/chart/*` |
 | Coastline / sea mask | © OpenStreetMap contributors (via OpenFreeMap / OpenMapTiles) | ODbL | `src/data/offline/salish-water.json`, chart layers |
 | Chart base tiles (optional, live) | OpenFreeMap, © OpenMapTiles, © OSM | ODbL / free | runtime |
-| Orca model | Modeled for this project (`scripts/build-orca.mjs`) | This repository's license | `public/models/orca.glb` |
-| Sky model | Preetham sky, adapted from three.js `SkyMesh` | MIT (three.js) | `src/shoreline/skyModel.ts` |
 | Fonts | Cormorant Garamond, Inter (via Fontsource) | SIL OFL | npm |
 
 Approximations, flagged where they occur: sea cells without source bathymetry are inpainted from neighboring depths (`data/salish-relief.json`). Canadian land has no public-domain imagery, so it is colored by elevation. Terrain beyond about 18 km is coarse.
 
-**Re-baking** (needs network once): `npm run bake:shoreline [vantageId]`, `npm run build:relief`, `npm run build:chart`, `npm run build:orca`. Vantages are configured in `src/data/vantages.json`.
+**Re-baking** (needs network once): `npm run bake:shoreline [vantageId]` then `npm run build:panorama [vantageId]`, plus `npm run build:relief` and `npm run build:chart`. Vantages are configured in `src/data/vantages.json`.
 
-The ocean, sky and whale techniques were inspired by Dan Greenheck's [Tidewater](https://github.com/dgreenheck/tidewater) (MIT, WebGPU/WGSL). Orkin's implementation is independent and written for Three.js.
 
 ## Design notes
 
@@ -77,9 +77,9 @@ The ocean, sky and whale techniques were inspired by Dan Greenheck's [Tidewater]
 ## Limitations
 
 - All sightings, history and detections are simulated, and the demo clock is fixed (Sat Oct 24 2026, 4:40 PM PDT).
-- The orca is modeled procedurally rather than sculpted. It reads well at binocular distance but is not a close-up asset.
-- Terrain beyond the near tier is soft; vegetation and buildings are the orthophoto's colours, not geometry. There are no terrain shadows or reflections of the land in the water.
-- I only tested in headless software rendering. That exercised the WebGL2 path, but I couldn't measure GPU frame rate or the WebGPU path. The renderer caps resolution and pauses when hidden, but expect to tune it on real hardware and phones.
+- The panorama is an illustration of real geography, not a photograph. Distant ridges are drawn up to 1.6× taller than life. Trees are inferred from imagery, and land within a few metres of the viewer is simplified. Canadian land has no public-domain imagery, so it gets no forest or lights.
+- Weather is an illustrative sequence for the demo week, not observed.
+- I only tested in headless software rendering, which exercises the same WebGL 2 shader but can't measure GPU frame rate. The resolution is capped and rendering pauses when hidden, but expect to tune it on real phones.
 - Alerts are in-page "Demo alert" messages only. Baked assets total about 18 MB and are lazy-loaded per vantage.
 
 See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for replacing the mock provider with authorized feeds.
