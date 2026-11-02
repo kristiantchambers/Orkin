@@ -182,13 +182,12 @@ export function ShorelineView() {
     }
     // stack labels that would overlap: nearer-in-time (DOM order) keeps the lowest row
     const rows: { x: number }[][] = [];
+    const w = root.clientWidth;
     for (const it of placed) {
       let row = 0;
       while (rows[row]?.some((o) => Math.abs(o.x - it.x) < 118)) row++;
       (rows[row] ??= []).push({ x: it.x });
-      it.el.style.setProperty('--lift', `${row * 46}px`);
-      // keep labels inside the frame near its edges (the stem stays on the report)
-      const w = root.clientWidth;
+      it.el.style.setProperty('--lift', `${row * (w < 600 ? 54 : 46)}px`);
       it.el.style.setProperty('--nudge', `${Math.max(64 - it.x, Math.min(0, w - 64 - it.x))}px`);
       it.el.style.transform = `translate3d(${it.x.toFixed(1)}px, ${it.y.toFixed(1)}px, 0)`;
     }

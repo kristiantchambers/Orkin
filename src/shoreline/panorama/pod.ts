@@ -34,11 +34,11 @@ export class OrcaPod {
     // spread across the line of sight (never stacked behind each other), a little in depth
     this.whales = Array.from({ length: n }, (_, i) => ({
       // the largest whale at the reported spot, the others either side
-      east: [0, -7, 7, -14, 14][i] + (rnd(i, 1) - 0.5) * 2,
+      east: [0, -7.5, 8.5, -15, 17][i] + (rnd(i, 1) - 0.5) * 2,
       north: (rnd(i, 2) - 0.5) * 14,
-      size: i === 0 && n > 1 ? 1.15 : i === n - 1 && n > 2 ? 0.7 : 0.9,
+      size: [1.15, 0.86, 0.7, 0.92, 0.75][i],
       tall: i === 0 && n > 1,
-      offset: [0, 0.5, 0.9, 5.6, 6.2][i] + rnd(i, 3) * 0.2,
+      offset: [0, 1.9, 0.4, 5.6, 6.2][i] + rnd(i, 3) * 0.1,
     }));
     void spread;
     if (still) this.settle();

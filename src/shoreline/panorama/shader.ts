@@ -129,7 +129,7 @@ float crownH(float x, float seed, float forest) {
 }
 float canopy(float xm, float seed, float forest, float mpp) {
   float fine = crownH(xm, seed, forest);
-  float coarse = forest * (26.0 + 8.0 * vnoise(vec2(xm / 25.0, seed)) + 6.0 * vnoise(vec2(xm / 7.0, seed + 2.0)));
+  float coarse = forest * (27.0 + 9.0 * vnoise(vec2(xm / 35.0, seed)) + 2.0 * vnoise(vec2(xm / 12.0, seed + 2.0)));
   return mix(fine, coarse, smoothstep(1.2, 3.5, mpp));
 }
 
@@ -472,7 +472,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float st = vnoise(vec2(xm / 1.8, radians(el) * l.dtop / 14.0));
     base *= 0.88 + 0.24 * st;
   }
-  vec3 sunlit = base * mix(vec3(1.45, 1.42, 1.25), vec3(2.1, 1.7, 1.05), golden);
+  vec3 sunlit = base * mix(mix(vec3(1.45, 1.42, 1.25), vec3(1.3, 1.22, 1.12), 1.0 - fk), vec3(2.1, 1.7, 1.05), golden);
   base = mix(base * 0.95, mix(shade, sunlit, light), sunUp);
   // keep the canopy's structure readable in shade too (backlit slopes, overcast, dusk)
   base *= mix(1.0, 0.78 + 0.44 * dab, fk * (1.0 - light * sunUp) * 0.85);
@@ -497,6 +497,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float layerK = clamp(log(d / uBinoD) / log(60.0), 0.0, 1.0);
     vec3 flatC = mix(mix(uForest, uOpen, 0.3) * mix(0.9, 1.15, uDay), hazeCol(az, 0.5), 0.42 + 0.5 * layerK);
     flatC *= mix(0.94, 1.04, smoothstep(0.0, 1.0, v));
+    flatC = mix(flatC, hazeCol(az, 0.5) * 1.02, (1.0 - smoothstep(0.0, 0.45, v)) * 0.55);   // mist pooled at its foot
     c = mix(c, flatC, uBino);
   }
   // low mist pooling against the water, most on mornings in the plan
@@ -516,8 +517,9 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     for (int k = 0; k < 3; k++) {
       vec2 cell = vec2(ci, float(k));
       float r = hash12(cell + float(b) * 13.0);
-      if (r < 1.0 - l.urban * 0.6 * (1.0 - float(k) * 0.3)) continue;
-      float caz = (ci + 0.2 + 0.6 * hash12(cell + 1.3)) * cw;
+      float cluster = smoothstep(0.3, 0.75, vnoise(vec2(ci * 0.12, float(b) * 3.0)));
+      if (r < 1.0 - l.urban * 0.85 * cluster * (1.0 - float(k) * 0.3)) continue;
+      float caz = (ci + 0.05 + 0.9 * hash12(cell + 1.3)) * cw;
       L lc = layer(b, caz);
       if (!lc.has || lc.urban < 0.03) continue;
       float wl = waterEl(lc.dmin);
@@ -622,7 +624,7 @@ vec4 orcas(float az, float el, bool mirror) {
       c = mix(c, vec3(0.9, 0.9, 0.88) * mix(0.55, 1.0, uDay), eye * 0.85);
       // wet sheen along the top edge, catching the sky
       float sheen = smoothstep(back - mpp * 2.5, back, y) * body + smoothstep(fy - 0.02, fy, 0.0) * 0.0;
-      c += mix(uHorizon, uCloudLit, 0.5) * 0.16 * sheen;
+      c += mix(uHorizon, uCloudLit, 0.5) * 0.07 * step(back - mpp * 1.5, y) * body;   // one flat lit edge, no gloss
       acc = vec4(mirror ? mix(c, uWater, 0.45) : c, mirror ? step(0.35, vnoise(vec2(x * 1.5, y * 14.0 + uTime))) * 0.7 : 1.0);
     }
     if (!mirror) {
@@ -731,7 +733,7 @@ vec3 water(float az, float el, out float dist) {
   float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
   float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
   vec2 slope = vec2((nx - 0.5) * 0.4, n1 * 0.4 + n2 * 0.6 - 0.5) * (0.07 + 0.06 * rough) * amp;
-  slope *= mix(0.25, 1.0, smoothstep(3.0, 12.0, uHfov));   // binoculars: glassier, fewer stripes
+  slope *= mix(0.25, 1.0, smoothstep(3.0, 12.0, uHfov)) * mix(1.0, 0.35, uBino);   // binoculars: glassier, fewer stripes
   float azr = az + degrees(slope.x) * 1.4;
   float elr = -el + degrees(slope.y) * 2.0 + rough * 0.12;
   // painterly horizontal strokes
@@ -740,7 +742,7 @@ vec3 water(float az, float el, out float dist) {
   float stroke = vnoise(vec2(wp.x / (6.0 + d * 0.35), row * 0.45));
   stroke = smoothstep(0.25, 0.75, stroke);
   // fade the strokes where a pixel row spans more than a fraction of a stroke row (no scanlines)
-  stroke = mix(stroke, 0.5, max(smoothstep(0.15, 0.45, 26.0 * foot / d), smoothstep(8.0, 3.0, uHfov) * 0.7));
+  stroke = mix(stroke, 0.5, max(max(smoothstep(0.15, 0.45, 26.0 * foot / d), smoothstep(8.0, 3.0, uHfov) * 0.7), uBino));
   vec3 refl = sky(azr, max(elr, 0.05), true);
   // land mirrored in the water beyond this point
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
@@ -797,7 +799,7 @@ vec3 water(float az, float el, out float dist) {
   float nearK = 1.0 - smoothstep(30.0, 600.0, d);
   c *= mix(1.0, 0.8, nearK * (1.0 - uBino));
   float bandsL = smoothstep(0.62, 0.8, vnoise(vec2(log(d) * 7.0, 3.0))) * smoothstep(40.0, 200.0, d) * (1.0 - smoothstep(3000.0, 9000.0, d));
-  c = mix(c, mix(c, hazeCol(az, 2.0) * 1.05, 0.5), bandsL * 0.45 * (1.0 - landRefl * 0.7));
+  c = mix(c, mix(c, hazeCol(az, 2.0) * 1.05, 0.5), bandsL * 0.45 * (1.0 - landRefl * 0.7) * (1.0 - uBino));
   // distance haze over the water
   float f = 1.0 - exp(-d * (0.6 + uHaze * 1.4) / 30000.0);
   c = mix(c, hazeCol(az, 0.0), clamp(f * 0.85, 0.0, 0.95));
