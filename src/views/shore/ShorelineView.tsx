@@ -148,7 +148,7 @@ export function ShorelineView() {
       s.look(selected.bearing + shift, hfov, waterEl + vfov * 0.2);
     } else {
       s.hidePod();
-      if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 2.6);
+      if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 2.0);
     }
     if (reduced) void s.renderStill();
   }, [state.binocular, selected, status, reduced, mobile]);

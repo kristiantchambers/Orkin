@@ -22,6 +22,8 @@ uniform vec2 uRes;
 uniform float uYaw, uPitch, uHfov, uTime, uEye, uExag;
 uniform int uDbg;
 uniform vec2 uCloudSeed;
+uniform float uRefAz;   // bearing behind the viewer: texture coordinates wrap there, never in view
+float AZW(float a) { return mod(a - uRefAz, 360.0); }
 uniform float uBands[10];
 uniform vec3 uSun;          // az, alt, visibility
 uniform vec4 uMoon;         // az, alt, illuminated fraction, visibility
@@ -189,7 +191,7 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     // near land: a brushy, irregular edge instead of the straight segments between samples
     if (x.dtop < 600.0) {
       float Dr = sqrt(max(uBands[b], 20.0) * uBands[b + 1]);   // continuous across bearings
-      float am = radians(mod(az, 360.0)) * Dr;
+      float am = radians(AZW(az)) * Dr;
       tp += degrees(((vnoise(vec2(am / 2.2, float(b))) - 0.5) * 1.6 + (vnoise(vec2(am / 0.7, float(b) + 3.0)) - 0.5) * 0.35) / max(x.dtop, 20.0));
     }
     if (el < bt) continue;
@@ -197,13 +199,13 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     float hm = 0.0;
     if (tr > 0.0 && el <= tp + tr) {
       float mpp = radians(DPP) * x.dtop;                 // metres per pixel at the ridge
-      float xm = radians(mod(az, 360.0)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
+      float xm = radians(AZW(az)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
       if (mpp < 0.9 && x.dtop < 1500.0) {
         // close enough to draw single firs against the sky; spacing uses the band's reference
         // distance so crowns don't squeeze into slivers where the ridge distance jumps
         float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
         float ym = radians(el - tp) * x.dtop;
-        xm = radians(mod(az, 360.0)) * Dr;
+        xm = radians(AZW(az)) * Dr;
         ym /= max(0.05, smoothstep(0.5, 5.0, radians(x.top - wl) * x.dtop));
         if (ym > 0.0 && firAt(vec2(xm, ym), float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), 0.0, 0.0) > 0.0) {
           l = x; bot = bt; top = el + DPP * 0.5; return b;
@@ -224,7 +226,7 @@ vec3 hazeCol(float az, float el) {
 // low mist banks: dense on the water, thinning upward over tens of metres, patchy along the shore
 float mistAt(float az, float hAbove, float d) {
   if (uMist < 0.01) return 0.0;
-  float patchy = 0.45 + 0.9 * fbm3(vec2(mod(az, 360.0) / 7.0, 2.0) + vec2(uTime * 0.003, 0.0));
+  float patchy = 0.45 + 0.9 * fbm3(vec2(AZW(az) / 7.0, 2.0) + vec2(uTime * 0.003, 0.0));
   float H = 26.0 + 70.0 * patchy;
   float dens = uMist * exp(-max(hAbove, 0.0) / H) * smoothstep(120.0, 2600.0, d) * (0.5 + 0.6 * patchy);
   return clamp(dens * 1.25, 0.0, 0.97);
@@ -302,7 +304,7 @@ vec3 sky(float az, float el, bool reflected) {
   vec4 cl = clouds(d, el, reflected);
   // stars
   if (night > 0.05 && el > 0.5) {
-    vec2 g = vec2(mod(az, 360.0), el) / 0.32;
+    vec2 g = vec2(AZW(az), el) / 0.32;
     vec2 cell = floor(g);
     float r = hash12(cell);
     if (r > 0.975) {
@@ -368,7 +370,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   if (fk > 0.05 && D0 < 150.0) {
     // right beside you: a soft mass of foliage, brushed in clumps
     float Dn = sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
-    float xm = radians(mod(az, 360.0)) * Dn;
+    float xm = radians(AZW(az)) * Dn;
     float ym = radians(el) * Dn;
     float fol = vnoise(vec2(xm / 2.4, ym / 3.2)) * 0.65 + vnoise(vec2(xm / 0.8, ym / 1.1)) * 0.35;
     dab = mix(0.5, 0.3 + 0.4 * fol, fk);
@@ -376,7 +378,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     // a distant forested slope seen through binoculars: soft dabs of canopy in the haze
     // (single crowns only show where they stand against the sky)
     float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
-    float xm = radians(mod(az, 360.0)) * Dr;
+    float xm = radians(AZW(az)) * Dr;
     float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
     vec2 q = vec2(xm / 9.0, yW / 6.5);
     vec2 i = floor(q), f = fract(q);
@@ -389,14 +391,16 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
       if (dd < md) { md = dd; mv = dv; }
     }
     float shoulder = dot(normalize(-mv + 1e-4), normalize(vec2(sunSide * 0.6, 0.8)));
-    float big = vnoise(vec2(xm / 60.0, yW / 35.0));
-    float upSlope = smoothstep(0.0, 120.0, yW);
-    dab = mix(0.5, 0.47 + 0.05 * shoulder * (1.0 - smoothstep(0.1, 0.45, md)) - 0.04 * smoothstep(0.3, 0.6, md) + (big - 0.5) * 0.3 + upSlope * 0.06, fk);
+    // poster planes: the slope broken into a few flat tones (lit spurs, shaded gullies), soft-edged
+    float big = vnoise(vec2(xm / 90.0, yW / 40.0)) * 0.7 + vnoise(vec2(xm / 30.0, yW / 14.0)) * 0.3;
+    float plane = smoothstep(0.38, 0.42, big) * 0.5 + smoothstep(0.6, 0.64, big) * 0.5;
+    float upSlope = smoothstep(0.0, 140.0, yW);
+    dab = mix(0.5, 0.36 + plane * 0.24 + upSlope * 0.08 + 0.03 * shoulder * (1.0 - smoothstep(0.1, 0.45, md)), fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
     float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
-    float xm = radians(mod(az, 360.0)) * Dr;
+    float xm = radians(AZW(az)) * Dr;
     float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
     float rowH = 13.0;
     float r = floor(yW / rowH);
@@ -423,7 +427,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     // clumps of crowns, each lit on its sunward shoulder; cells shrink with foreshortening
     float fore = clamp(exagAt(d) * 0.55, 0.4, 1.0);
     float D = l.dtop;   // one distance per column, so the texture doesn't shear down the face
-    vec2 q = vec2(radians(mod(az, 360.0)) * D / 5.5, radians(el - waterEl(D)) * D / (3.6 * fore * exagAt(D)));
+    vec2 q = vec2(radians(AZW(az)) * D / 5.5, radians(el - waterEl(D)) * D / (3.6 * fore * exagAt(D)));
     vec2 i = floor(q), f = fract(q);
     float md = 9.0; vec2 mv = vec2(0.0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -437,7 +441,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float aa = (1.0 - smoothstep(0.5, 2.6, pxm)) * mix(0.45, 1.0, smoothstep(0.12, 0.5, pxm));
     dab = mix(0.5, 0.47 + 0.2 * shoulder * (1.0 - smoothstep(0.12, 0.5, md)) - 0.14 * smoothstep(0.3, 0.6, md), fk * aa);
   } else {
-    float st = vnoise(vec2(mod(az, 360.0) / max(degrees(6.0 / d), DPP * 1.5), el / max(degrees(9.0 / d), DPP * 1.5)));
+    float st = vnoise(vec2(AZW(az) / max(degrees(6.0 / d), DPP * 1.5), el / max(degrees(9.0 / d), DPP * 1.5)));
     dab = 0.5 + (st - 0.5) * 0.5 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
   }
   float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
@@ -447,7 +451,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   shade = mix(shade, uHazeAway * 0.42, (1.0 - smoothstep(300.0, 3000.0, d)) * 0.3 * uDay);
   if (fk < 0.4 && pxm < 2.0) {
     // bare bluffs and banks: soft vertical streaks of eroded clay and grass
-    float xm = radians(mod(az, 360.0)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
+    float xm = radians(AZW(az)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
     float st = vnoise(vec2(xm / 1.8, radians(el) * l.dtop / 14.0));
     base *= 0.88 + 0.24 * st;
   }
@@ -459,7 +463,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
   // snow on the high peaks (Rainier, the Olympics), from the pixel's real height above the sea
   float hm = radians(el - waterEl(d)) * d / exagAt(d) + d * d / (2.0 * RE);
-  float snowLine = 1500.0 + 300.0 * vnoise(vec2(mod(az, 360.0) * 6.0, 1.0));
+  float snowLine = 1500.0 + 300.0 * vnoise(vec2(AZW(az) * 6.0, 1.0));
   float snow = smoothstep(snowLine, snowLine + 250.0, hm) * step(20000.0, d);
   vec3 snowCol = mix(vec3(0.72, 0.76, 0.86), vec3(1.0, 0.97, 0.92) * mix(1.0, 1.15, golden), clamp(light * sunUp + 0.25 * (1.0 - sunUp), 0.0, 1.0)) * mix(0.35, 1.0, uDay);
   base = mix(base, snowCol, snow * 0.9);
@@ -689,7 +693,7 @@ vec3 water(float az, float el, out float dist) {
   // breeze patches ("cat's paws") and glassy lanes, drifting slowly
   float rough = smoothstep(0.52, 0.74, fbm3(W / vec2(1400.0, 700.0) + vec2(t * 0.004, t * 0.002) + 3.7));
   // ripples laid across the line of sight, so reflections break into horizontal strokes
-  vec2 R = vec2(radians(mod(az, 360.0)) * d, d);   // across / along the line of sight: bands stay level
+  vec2 R = vec2(radians(AZW(az)) * d, d);   // across / along the line of sight: bands stay level
   float n1 = vnoise(vec2(R.x / 7.0, R.y / 1.1 - t * 0.42));
   float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
   float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
@@ -806,8 +810,8 @@ void main() {
       float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
       sil = mix(sil, sil * 1.5 + uSunGlow * 0.2, rim * 0.6 * max(0.0, cos(radians(az - uSun.x))));
       // the beach underfoot: a plain warm wash darkening toward the water, below the eye line
-      vec3 beach = mix(sil, uBeach * 0.6 * mix(0.5, 1.0, uDay), 0.3);
-      float edgeA = -2.0 - 2.5 * vnoise(vec2(mod(az, 360.0) * 0.35, 4.0));
+      vec3 beach = sil * 0.86;   // the ground underfoot: the same silhouette, a shade deeper
+      float edgeA = -2.0 - 2.5 * vnoise(vec2(AZW(az) * 0.35, 4.0));
       float under = smoothstep(edgeA + 1.5, edgeA - 3.0, el);
       c = mix(sil, beach, under);
     } else {

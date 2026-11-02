@@ -194,7 +194,8 @@ function bake(v) {
         const o = (b * N + a) * 4;
         if (!out[o]) continue;
         let sum = 0, n = 0;
-        for (let k = -10; k <= 10; k++) {
+        const R = b >= 7 ? 64 : b >= 4 ? 32 : 12;
+        for (let k = -R; k <= R; k++) {
           const j = (a + k + N) % N;
           if (!out[(b * N + j) * 4]) continue;
           sum += src[j]; n++;

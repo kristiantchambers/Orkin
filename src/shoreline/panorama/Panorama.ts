@@ -51,9 +51,9 @@ export class Panorama {
   private bands: number[] = [];
   /** degrees; yaw is unwrapped so turning is continuous */
   yaw = 0;
-  pitch = 2.6;
+  pitch = 2.0;
   hfov = 52;
-  private target = { yaw: 0, pitch: 2.6, hfov: 52 };
+  private target = { yaw: 0, pitch: 2.0, hfov: 52 };
   private running = false;
   private raf = 0;
   private last = 0;
@@ -109,7 +109,7 @@ export class Panorama {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
+    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
       'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -139,6 +139,7 @@ export class Panorama {
     gl.uniform1i(this.u.uNormals, 1);
     gl.uniform1fv(this.u.uBands, new Float32Array(this.bands));
     gl.uniform1f(this.u.uEye, this.eye);
+    gl.uniform1f(this.u.uRefAz, v.heading + 180);
     // ridgelines drawn 1.6× taller than life, as panorama painters do; positions on the water are exact
     gl.uniform1f(this.u.uExag, 1.6);
 
