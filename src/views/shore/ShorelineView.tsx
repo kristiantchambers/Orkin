@@ -141,7 +141,8 @@ export function ShorelineView() {
       const ridge = Math.max(waterEl + 0.3, s.landTop(selected.bearing));
       const vNeed = (ridge - waterEl) / 0.48;                 // water line at ~30% from the bottom, a band of sky above the ridge
       const podFov = (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 1 : 0.8);
-      const hfov = Math.max(0.6, Math.min(16, Math.max(podFov, vNeed * aspect)));
+      // show the far treeline when it fits, but never let the pod shrink below about a fifth of the frame
+      const hfov = Math.max(0.6, Math.min(16, Math.max(podFov, Math.min(vNeed * aspect, podFov * 1.7))));
       const vfov = hfov / aspect;
       // on wide screens the story sheet covers the right; keep the pod in the open part of the view
       const shift = !mobile ? hfov * 0.16 : 0;

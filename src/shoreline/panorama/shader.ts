@@ -211,7 +211,7 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
           l = x; bot = bt; top = el + DPP * 0.5; return b;
         }
         hm = 0.0;
-      } else hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), mpp);
+      } else hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), x.dtop > 1500.0 ? max(mpp, 4.0) : mpp);
     }
     if (el <= tp + degrees(hm / x.dtop)) { l = x; bot = bt; top = tp + degrees(hm / x.dtop); return b; }
   }
