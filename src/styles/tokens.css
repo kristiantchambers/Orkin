@@ -1,0 +1,78 @@
+/* ───────────────── Orkin design tokens ───────────────── */
+:root {
+  color-scheme: dark;
+
+  /* Depths */
+  --abyss: #03070f;
+  --night: #060c18;
+  --midnight: #0a1526;
+  --deep: #0e1d33;
+  --tide: #14284339;
+
+  /* Surfaces — calm, nearly opaque so text never sits on busy effects */
+  --surface: rgba(10, 21, 38, 0.92);
+  --surface-2: rgba(16, 31, 53, 0.94);
+  --surface-3: rgba(24, 43, 70, 0.96);
+  --surface-glass: rgba(10, 20, 36, 0.72);
+  --hairline: rgba(170, 205, 230, 0.12);
+  --hairline-strong: rgba(170, 205, 230, 0.22);
+
+  /* Text */
+  --text-1: #edf3f7;
+  --text-2: #bccad7;
+  --text-3: #8fa2b5;
+  --text-inverse: #04101a;
+
+  /* Accents */
+  --sea-glass: #86d6cb;
+  --sea-glass-dim: #5aa89f;
+  --moonlight: #d3dde7;
+  --lavender: #b9aaf0;
+  --lavender-dim: #8a7cc4;
+  --biolum: #7ff3df;
+  --pearl-gold: #e3cc93;
+  --coral-mist: #e6a3a3;
+
+  /* Population colours (always paired with a glyph or label) */
+  --pop-srkw: #86d6cb;
+  --pop-biggs: #c0b0f5;
+  --pop-unknown: #c9d2dc;
+
+  /* Type */
+  --font-serif: 'Cormorant Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.0625rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.875rem;
+  --fs-3xl: clamp(2.25rem, 4vw, 3.25rem);
+
+  /* Space & shape */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-pill: 999px;
+  --shadow-soft: 0 12px 40px -12px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-glow: 0 0 0 1px rgba(134, 214, 203, 0.18), 0 10px 30px -10px rgba(127, 243, 223, 0.18);
+
+  --focus: 0 0 0 2px var(--night), 0 0 0 4px var(--biolum);
+
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --t-fast: 140ms;
+  --t-med: 260ms;
+
+  --nav-h: 60px;
+  --timeline-h: 104px;
+  --panel-w: 410px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t-med: 0ms;
+  }
+}

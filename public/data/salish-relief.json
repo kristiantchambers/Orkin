@@ -1,0 +1,16 @@
+{
+  "bbox": [
+    -123.45,
+    47.15,
+    -122.15,
+    48.85
+  ],
+  "width": 512,
+  "height": 1000,
+  "encoding": "height_m = (R*256 + G) / 8 - 400; B = 255 where OSM marks sea",
+  "minHeight": -359,
+  "maxHeight": 2326,
+  "approximatedSeaCells": 61173,
+  "note": "Sea cells without source bathymetry are inpainted from surrounding measured depths (approximate).",
+  "attribution": "Elevation: AWS Terrain Tiles (Mapzen; SRTM, GMTED, ETOPO1, NOAA). Coastline: © OpenStreetMap contributors."
+}
