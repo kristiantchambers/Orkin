@@ -133,9 +133,9 @@ export function ShorelineView() {
       const r = selected.report;
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
       s.showPod(r.latitude, r.longitude, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      // frame the whole pod (they spread ~11 m apart across the view) with water around it
+      // frame the whole pod (they spread ~9 m apart across the view) with water around it
       const n = Math.max(1, Math.min(5, r.animalCount?.max ?? 3));
-      const span = (n - 1) * 11 + 34;
+      const span = (n - 1) * 9 + 22;
       const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 1 : 0.8)));
       const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
       // on wide screens the story sheet covers the right; keep the pod in the open part of the view

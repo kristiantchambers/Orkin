@@ -32,9 +32,9 @@ export class OrcaPod {
     };
     // spread across the line of sight (never stacked behind each other), a little in depth
     this.whales = Array.from({ length: n }, (_, i) => ({
-      east: (i - (n - 1) / 2) * 11 + (rnd(i, 1) - 0.5) * 4,
+      east: (i - (n - 1) / 2) * 9 + (rnd(i, 1) - 0.5) * 3,
       north: (rnd(i, 2) - 0.5) * 14,
-      size: i === 0 && n > 1 ? 1 : i === n - 1 && n > 2 ? 0.58 : 0.8,
+      size: i === 0 && n > 1 ? 1.15 : i === n - 1 && n > 2 ? 0.7 : 0.9,
       tall: i === 0 && n > 1,
       offset: [0, 0.9, 2.2, 5.6, 6.8][i] + rnd(i, 3) * 0.4,
     }));

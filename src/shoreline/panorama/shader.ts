@@ -253,7 +253,7 @@ float billow(vec2 p) {
 }
 float cloudN(vec2 q) {
   // big masses from low-frequency noise; billows only scallop their edges (no holes)
-  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.9) - 0.5) * 0.16;
+  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.5) - 0.5) * 0.07;
 }
 vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
@@ -263,7 +263,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   float n = cloudN(q);
   float thr = mix(0.6, 0.36, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
-  float c = smoothstep(thr, thr + 0.006 + px * 0.5 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
+  float c = smoothstep(thr, thr + 0.012 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
   vec2 toSun = normalize(SUND.xz + 1e-4) * 0.12;
   vec2 up = -normalize(d.xz + 1e-4) * 0.1;
@@ -366,13 +366,23 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float fol = vnoise(vec2(xm / 2.4, ym / 3.2)) * 0.65 + vnoise(vec2(xm / 0.8, ym / 1.1)) * 0.35;
     dab = mix(0.5, 0.3 + 0.4 * fol, fk);
   } else if (fk > 0.05 && mppD < 1.2 && D0 > 1500.0) {
-    // a distant forested slope seen through binoculars: soft crowns in the haze, no hard shapes
+    // a distant forested slope seen through binoculars: overlapping rows of fir silhouettes,
+    // flattened by the air between (like layers of cut paper in haze)
     float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
     float xm = radians(mod(az, 360.0)) * Dr;
     float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
-    float n = vnoise(vec2(xm / 7.0, yW / 5.0)) * 0.55 + vnoise(vec2(xm / 26.0, yW / 18.0)) * 0.45;
-    float streak = vnoise(vec2(xm / 3.0, yW / 22.0));
-    dab = mix(0.5, 0.5 + (n - 0.5) * 0.45 + (streak - 0.5) * 0.04, fk);
+    float rowH = 9.0;
+    float r = floor(yW / rowH);
+    float t = 0.0, depthK = 0.0;
+    for (int k = 2; k >= 0; k--) {
+      float rr = r - float(k);
+      if (rr < 0.0) continue;
+      t = firAt(vec2(xm + rr * 17.3 + hash12(vec2(rr, 5.0)) * 60.0, yW - rr * rowH), 70.0 + rr, fk, sunSide, 6.0);
+      if (t > 0.0) { depthK = float(k); break; }
+    }
+    // rows further up the slope (behind) are paler; gaps show the row behind
+    float tone = t > 0.0 ? 0.33 + 0.24 * (t - 1.0) + depthK * 0.09 : 0.18;
+    dab = mix(0.5, tone, fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
@@ -668,6 +678,7 @@ vec3 water(float az, float el, out float dist) {
   float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
   float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
   vec2 slope = vec2((nx - 0.5) * 0.4, n1 * 0.4 + n2 * 0.6 - 0.5) * (0.07 + 0.06 * rough) * amp;
+  slope *= mix(0.4, 1.0, smoothstep(3.0, 12.0, uHfov));   // binoculars: glassier, fewer stripes
   float azr = az + degrees(slope.x) * 1.4;
   float elr = -el + degrees(slope.y) * 2.0 + rough * 0.12;
   // painterly horizontal strokes
@@ -676,7 +687,7 @@ vec3 water(float az, float el, out float dist) {
   float stroke = vnoise(vec2(wp.x / (6.0 + d * 0.35), row * 0.45));
   stroke = smoothstep(0.25, 0.75, stroke);
   // fade the strokes where a pixel row spans more than a fraction of a stroke row (no scanlines)
-  stroke = mix(stroke, 0.5, smoothstep(0.15, 0.45, 26.0 * foot / d));
+  stroke = mix(stroke, 0.5, max(smoothstep(0.15, 0.45, 26.0 * foot / d), smoothstep(8.0, 3.0, uHfov) * 0.7));
   vec3 refl = sky(azr, max(elr, 0.05), true);
   // land mirrored in the water beyond this point
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
@@ -722,7 +733,7 @@ vec3 water(float az, float el, out float dist) {
     float path = exp(-pow(angDist(az, lightAz) / (w * (0.5 + 0.5 * smoothstep(0.0, 25.0, -el + 2.0))), 2.0));
     path *= exp(-pow((-el - lightAlt) / max(lightAlt * 0.9 + 4.0, 3.0), 2.0) * 0.5);
     float sparkle = smoothstep(0.62, 0.95, vnoise(vec2(W.x / max(0.6, foot * 0.2), W.y / max(0.4, foot * 1.2)) + t * vec2(0.7, -1.1)));
-    float g = (spec + path * (0.25 + 1.6 * sparkle)) * strength;
+    float g = (spec + path * (0.25 + 1.6 * sparkle * mix(0.35, 1.0, smoothstep(3.0, 10.0, uHfov)))) * strength;
     c += lcol * g * (0.6 + 0.4 * rough);
   }
   // distance haze over the water
@@ -763,14 +774,25 @@ void main() {
       int b2 = hitLand(az, top + DPP * 2.0, 0.0, l2, b2b, b2t);
       EDGEK = b2 < 0 ? 1.0 : smoothstep(1.4, 3.0, l2.dmin / max(l.dtop, 1.0));
     }
-    c = landCol(b, l, az, el, bot, top);
-    EDGEK = 1.0;
-    // the ground you stand on is beach, whatever the imagery says about the trees above it
-    if (b <= 1) {
-      float edgeN = -1.6 + 1.4 * vnoise(vec2(mod(az, 360.0) * 0.9, 3.0)) + 0.5 * vnoise(vec2(mod(az, 360.0) * 4.0, 7.0));
-      float k = l.forest < 0.4 ? 1.0 : smoothstep(edgeN + DPP * 2.0, edgeN - DPP * 2.0, el);
-      if (k > 0.0) c = mix(c, beachCol(az, el, c, bot, top), k);
+    if (b <= 1 && l.dtop < 400.0) {
+      // the land right beside you is painted as a flat, simple silhouette (as a poster would):
+      // one colour from the light and the forest, a gentle vertical gradation, no texture
+      float fk = smoothstep(0.1, 0.6, l.forest);
+      vec3 sil = mix(uOpen * 0.8, uForest * 0.82, fk);
+      sil = mix(sil, uHazeAway * 0.32, 0.25 + 0.25 * (1.0 - uDay));
+      float v = clamp((el - bot) / max(top - bot, 1e-3), 0.0, 1.0);
+      sil *= mix(0.86, 1.06, v);
+      // a little warm rim where a low sun grazes the top edge
+      float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
+      sil = mix(sil, sil * 1.5 + uSunGlow * 0.2, rim * 0.6 * max(0.0, cos(radians(az - uSun.x))));
+      // the beach underfoot: a plain warm wash darkening toward the water, below the eye line
+      vec3 beach = uBeach * mix(0.62, 0.96, smoothstep(-25.0, -2.0, el)) * mix(0.55, 1.0, uDay);
+      float under = smoothstep(-0.6, -2.2, el);
+      c = mix(sil, beach, under);
+    } else {
+      c = landCol(b, l, az, el, bot, top);
     }
+    EDGEK = 1.0;
   } else if (el < horizon) {
     c = water(az, el, dist);
     // wash lapping where the water meets each near shore
