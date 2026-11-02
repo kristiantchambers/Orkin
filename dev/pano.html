@@ -1,0 +1,35 @@
+<!doctype html><html><head><style>html,body,#v{margin:0;height:100%;background:#000}</style></head><body><div id="v"></div><script type="module">
+import { Panorama } from '/src/shoreline/panorama/Panorama.ts';
+const q = new URLSearchParams(location.search);
+const host = document.getElementById('v');
+const m = await (await fetch('/shoreline/manifest.json')).json();
+const s = new Panorama(host, { reducedMotion: !!q.get('still') });
+window.scene = s;
+try {
+  await s.init(m, q.get('v') || 'owen-beach');
+} catch (e) { console.error('init failed', e.message); window.done = 'error'; throw e; }
+const t = q.get('t') ? Date.parse(q.get('t')) : Date.parse('2026-10-24T16:40:00-07:00');
+s.setTime(t);
+if (q.get('yaw') || q.get('fov') || q.get('pitch')) s.look(q.get('yaw') ? +q.get('yaw') : s.heading, q.get('fov') ? +q.get('fov') : undefined, q.get('pitch') ? +q.get('pitch') : undefined, true);
+if (q.get('pod')) {
+  const [lat, lon] = q.get('pod').split(',').map(Number);
+  s.showPod(lat, lon, +(q.get('travel') || 270), +(q.get('n') || 4));
+  s.pod.settle();
+  if (!q.get('fov')) {
+    // same framing as the app's binoculars (no story sheet)
+    const v = s.vantage, R = 6371008.8, rad = Math.PI / 180;
+    const dLat = (lat - v.lat) * rad, dLon = (lon - v.lon) * rad;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(v.lat * rad) * Math.cos(lat * rad) * Math.sin(dLon / 2) ** 2;
+    const dist = 2 * R * Math.asin(Math.sqrt(a));
+    const brg = (Math.atan2(Math.sin(dLon) * Math.cos(lat * rad), Math.cos(v.lat * rad) * Math.sin(lat * rad) - Math.sin(v.lat * rad) * Math.cos(lat * rad) * Math.cos(dLon)) / rad + 360) % 360;
+    const span = (Math.min(+(q.get('n') || 4), 3) - 1) * 7 + 10;
+    const hfov = (2 * Math.atan(span / 2 / dist) / rad) / 0.6;
+    const wl = Math.atan2(-2.7 - dist * dist / (2 * 7323000), dist) / rad;
+    s.look(brg, hfov, wl + hfov / s.aspect * 0.02, true);
+  }
+}
+s.render();
+if (q.get('dbg')) s.dbg = +q.get('dbg');
+if (q.get('poster')) s.poster = +q.get('poster');
+window.done = 'ok';
+</script></body></html>

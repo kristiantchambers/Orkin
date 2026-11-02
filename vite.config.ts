@@ -10,7 +10,6 @@ export default defineConfig({
         advancedChunks: {
           groups: [
             { name: 'maplibre', test: /maplibre-gl/ },
-            { name: 'three', test: /[\\/]three[\\/]/ },
             { name: 'charts', test: /recharts|d3-|victory/ },
           ],
         },

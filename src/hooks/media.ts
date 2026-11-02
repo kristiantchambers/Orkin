@@ -25,13 +25,19 @@ export function usePageVisible() {
   return v;
 }
 
+let webglCache: boolean | null = null;
+/** Probe once for WebGL support and release the probe context. */
 export function hasWebGL(): boolean {
+  if (webglCache !== null) return webglCache;
   if (typeof window === 'undefined') return false;
-  if (new URLSearchParams(location.search).has('nowebgl')) return false;
+  if (new URLSearchParams(location.search).has('nowebgl')) return (webglCache = false);
   try {
     const c = document.createElement('canvas');
-    return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    webglCache = Boolean(gl);
   } catch {
-    return false;
+    webglCache = false;
   }
+  return webglCache;
 }

@@ -75,7 +75,7 @@ export function routeBetween(a: LngLat, b: LngLat): LngLat[] {
   const directKm = haversineKm(a, b);
   const ca = nearestNodes(a, 3);
   const cb = nearestNodes(b, 3);
-  // Same immediate neighbourhood: a short direct segment is safest.
+  // Same immediate neighborhood: a short direct segment is safest.
   if (ca[0] === cb[0] && directKm < 4) return [a, b];
   let best: { total: number; nodes: string[] } = { total: Infinity, nodes: [] };
   for (const na of ca) {

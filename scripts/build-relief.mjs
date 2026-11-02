@@ -2,7 +2,7 @@
 //  - elevation & bathymetry: AWS Terrain Tiles (Terrarium encoding, Mapzen; sources include
 //    SRTM, GMTED, ETOPO1 and NOAA coastal DEMs)
 //  - coastline mask: the OSM-derived water outline in src/data/offline/salish-water.json
-// Output: public/data/salish-relief.png (R,G = height, B = sea mask) + salish-relief.json (metadata).
+// Output: data/salish-relief.png (R,G = height, B = sea mask) + salish-relief.json (metadata).
 // Run: npm run build:relief   (needs network once; the result is committed)
 import { PNG } from 'pngjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -144,10 +144,10 @@ for (let i = 0; i < W * H; i++) {
   png.data[i * 4 + 2] = sea ? 255 : 0;
   png.data[i * 4 + 3] = 255;
 }
-mkdirSync(new URL('../public/data/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../public/data/salish-relief.png', import.meta.url), PNG.sync.write(png));
+mkdirSync(new URL('../data/', import.meta.url), { recursive: true });
+writeFileSync(new URL('../data/salish-relief.png', import.meta.url), PNG.sync.write(png));
 writeFileSync(
-  new URL('../public/data/salish-relief.json', import.meta.url),
+  new URL('../data/salish-relief.json', import.meta.url),
   JSON.stringify({
     bbox: [BBOX.west, BBOX.south, BBOX.east, BBOX.north],
     width: W,

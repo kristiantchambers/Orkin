@@ -1,0 +1,156 @@
+{
+  "vantages": [
+    {
+      "id": "owen-beach",
+      "name": "Owen Beach",
+      "area": "Point Defiance, Tacoma",
+      "lat": 47.3143,
+      "lon": -122.5296,
+      "heading": 8,
+      "near": {
+        "sizeKm": 2.6,
+        "offsetKm": [
+          0,
+          0.7
+        ],
+        "dem": 512,
+        "image": 2048,
+        "zoom": 16
+      },
+      "mid": {
+        "sizeKm": 18,
+        "offsetKm": [
+          0,
+          4.5
+        ],
+        "dem": 1024,
+        "image": 2048,
+        "zoom": 14
+      },
+      "far": "south-sound"
+    },
+    {
+      "id": "point-robinson",
+      "name": "Point Robinson",
+      "area": "Maury Island, Vashon",
+      "lat": 47.3881,
+      "lon": -122.3744,
+      "heading": 100,
+      "near": {
+        "sizeKm": 2.6,
+        "offsetKm": [
+          0.7,
+          0
+        ],
+        "dem": 512,
+        "image": 2048,
+        "zoom": 16
+      },
+      "mid": {
+        "sizeKm": 18,
+        "offsetKm": [
+          4.5,
+          0
+        ],
+        "dem": 1024,
+        "image": 2048,
+        "zoom": 14
+      },
+      "far": "south-sound"
+    },
+    {
+      "id": "lincoln-park",
+      "name": "Lincoln Park",
+      "area": "Point Williams, West Seattle",
+      "lat": 47.531,
+      "lon": -122.3968,
+      "heading": 262,
+      "near": {
+        "sizeKm": 2.6,
+        "offsetKm": [
+          -0.7,
+          0
+        ],
+        "dem": 512,
+        "image": 2048,
+        "zoom": 16
+      },
+      "mid": {
+        "sizeKm": 18,
+        "offsetKm": [
+          -4.5,
+          0
+        ],
+        "dem": 1024,
+        "image": 2048,
+        "zoom": 14
+      },
+      "far": "south-sound"
+    },
+    {
+      "id": "lime-kiln",
+      "name": "Lime Kiln Point",
+      "area": "San Juan Island",
+      "lat": 48.5158,
+      "lon": -123.1525,
+      "heading": 262,
+      "near": {
+        "sizeKm": 2.6,
+        "offsetKm": [
+          -0.7,
+          0
+        ],
+        "dem": 512,
+        "image": 2048,
+        "zoom": 16
+      },
+      "mid": {
+        "sizeKm": 18,
+        "offsetKm": [
+          -4.5,
+          0
+        ],
+        "dem": 1024,
+        "image": 2048,
+        "zoom": 14
+      },
+      "far": "san-juans"
+    }
+  ],
+  "far": {
+    "south-sound": {
+      "bbox": [
+        -123.85,
+        46.7,
+        -121.55,
+        48.2
+      ],
+      "dem": [
+        1024,
+        960
+      ],
+      "image": [
+        2048,
+        1920
+      ],
+      "zoom": 11
+    },
+    "san-juans": {
+      "bbox": [
+        -124.1,
+        47.7,
+        -122.6,
+        49.05
+      ],
+      "dem": [
+        1024,
+        1000
+      ],
+      "image": [
+        2048,
+        2000
+      ],
+      "zoom": 11
+    }
+  }
+}
