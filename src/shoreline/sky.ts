@@ -84,7 +84,7 @@ export class SkyRig {
     // moon: a lit disc with a soft halo, placed at its true position
     const moonMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     moonMat.fog = false;
-    moonMat.colorNode = vec3(1.0, 0.97, 0.9).mul(3.2);
+    moonMat.colorNode = vec3(1.0, 0.97, 0.9).mul(9.0);
     this.moon = new THREE.Mesh(new THREE.CircleGeometry(1, 48), moonMat);
     this.moon.frustumCulled = false;
 
@@ -105,7 +105,7 @@ export class SkyRig {
     })();
   }
 
-  /** Recompute every light and colour for an instant. Returns whether the env map should refresh. */
+  /** Recompute every light and color for an instant. Returns whether the env map should refresh. */
   setTime(ms: number) {
     const s = sunPosition(ms, this.lat, this.lon);
     const m = moonPosition(ms, this.lat, this.lon);
@@ -131,7 +131,7 @@ export class SkyRig {
     this.moonLight.intensity = 0.32 * ill * moonUp * (1 - day);
     this.moon.visible = m.altitude > -1;
     this.moon.position.copy(this.moonDir).multiplyScalar(250_000);
-    this.moon.scale.setScalar(250_000 * 0.0045 * 1.2);
+    this.moon.scale.setScalar(250_000 * 0.0045 * 1.35);
     this.moon.lookAt(0, 0, 0);
     (this.moon.material as THREE.MeshBasicNodeMaterial).opacity = 0.15 + 0.85 * moonUp;
 

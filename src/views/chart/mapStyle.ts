@@ -2,7 +2,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 
 /**
  * The Living Chart: an Admiralty-chart-inspired style on paper.
- * Watercolour depth washes, isobaths, contours and soundings are baked from
+ * Watercolor depth washes, isobaths, contours and soundings are baked from
  * real elevation/bathymetry (scripts/build-chart.mjs); roads and labels come
  * from OpenFreeMap vector tiles; relief shading from AWS Terrain Tiles.
  */
@@ -148,5 +148,5 @@ export function buildOfflineStyle(): StyleSpecification {
   };
 }
 
-/** Population inks: colour is never the only cue (markers carry a letter). */
+/** Population inks: color is never the only cue (markers carry a letter). */
 export const POP_COLORS = { 'southern-resident': '#2f7f78', biggs: '#5e4aa6', unknown: '#6d6a63' } as const;

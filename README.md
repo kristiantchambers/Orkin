@@ -2,11 +2,11 @@
 
 *Follow their stories through the sea.*
 
-Orkin is an interactive prototype for exploring orca sightings across the Salish Sea, with a focus on shore-based watching around Tacoma, Point Defiance, Vashon Island and Seattle. Its name blends *orca* and *kin*.
+Orkin is a prototype for following orca sightings around the Salish Sea, made for shore-based watchers around Tacoma, Point Defiance, Vashon Island and Seattle. The name blends *orca* and *kin*.
 
-It opens on a moonlit 3D view of the Salish Sea built from real elevation, depth and coastline data. Sighting reports glow on the water, observations of the same group are joined by flowing trails, and pressing play lets the week unfold. Tap a light to read its story. The detailed map, filters and full report data are always one click away under **Map & data**.
+**The Shoreline Window.** Orkin opens on the real view from a public beach (Owen Beach at Point Defiance by default) at the real time of day. Sighting reports sit on the water at their true bearing and distance, a compass ribbon tells you where to look, and you move through the week by dragging the light. **The Living Chart** is an Admiralty-chart-style overview with the full report list, filters and details.
 
-> **Every report, count and detection in Orkin is simulated demo data.** No live source is connected. See the *Sources* view in the app.
+> **Every report, count and detection in Orkin is simulated demo data.** Places, terrain, depths and the sky are real; the sightings are not. No live source is connected (see *Sources* in the app).
 
 ## Run it
 
@@ -17,85 +17,69 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-Other scripts:
-
 ```bash
-npm run build      # type-check + production build (dist/)
-npm run preview    # serve the production build
-npm run check:data # validate the simulated dataset (positions and trails over water, ids, timestamps)
+npm run build      # type-check + production build
+npm test           # astronomy and geodesy tests (USNO reference values)
+npm run check:data # every report and every possible group link stays over water
 ```
 
-No API keys or paid services are needed. Live basemap tiles (OpenFreeMap) and hillshade tiles (AWS Terrain Tiles) load when online. The 3D sea and the map's offline fallback use data files baked into the repo.
+No API keys or paid services. All terrain, imagery and chart data the app needs is baked into `public/`. Live OpenFreeMap tiles and AWS Terrain Tiles hillshade are optional extras on the chart; without them it falls back to its baked layers.
 
-Useful URL switches for testing: `?mode=map` (open in Map & data), `?offline` (force the offline map), `?nowebgl` (simulate no WebGL), `?demoError` (show the error state once).
+URL switches for testing: `?vantage=lincoln-park` (or `point-robinson`, `lime-kiln`), `?nowebgl` (simulate no WebGL), `?offline` (chart without remote tiles), `?demoError` (error state once). `dev/shore.html` is a bare harness for the 3D scene.
 
 ## What's inside
 
-**Explore: Sea** (default)
-- A Three.js night diorama of the Salish Sea: real terrain and bathymetry (vertical relief exaggerated), OSM coastline, moonlit snow on the Olympics, warm town lights, and a breathing sea-glass shoreline.
-- Reports appear as beacons. Shape shows verification (sphere with halo = confirmed, sphere = corroborated, ring = single report, wire diamond = machine-flagged). Brightness and pillar height show how recent a report is. Color shows population, always alongside a text label. Approximate locations are drawn as dashed areas, not points.
-- Dashed trails connect only observations that the data explicitly links to the same group. They are routed along mid-channel waypoints so they never cross land, and they are labeled as links between observations, not swimming routes.
-- Place chips fly the camera to Tacoma, Dalco Passage, Vashon, Seattle, Admiralty Inlet or the San Juans. A calm generated summary describes the active data, and interpretations are labeled as such.
-- Story cards: excerpt, time, pod, count, direction and verification, with Earlier/Later stepping through a group's observations.
-- **Be there**: a sea-level Three.js scene with a Gerstner ocean, night sky, moon glitter, bioluminescent ripples, and a procedural orca pod sized to the report that surfaces and blows. It is clearly labeled as an artistic impression.
-- A timeline with play/pause, scrubbing, adjustable speed and *Return to latest*, on a fixed demo clock (Sat Oct 24 2026, 4:40 PM PDT, America/Los_Angeles). Reports bloom in as playback reaches their observation time.
-- *Simulate a report* inserts a predefined demo report and can trigger an in-page **Demo alert**.
+### Shoreline (front door)
+- **Real geography.** USGS 3DEP 1/3″ elevation and USGS/NAIP orthoimagery in three tiers: about 2.6 km at 1.3 m/px around the beach, 18 km for the neighboring shores, and a 150–200 km tile reaching the Olympics. Earth curvature is applied. In the San Juans, Canadian terrain uses Terrarium elevation with neutral coloring, because there is no public-domain imagery for it.
+- **Real light.** The sun and moon are positioned from tested algorithms (NOAA solar, Meeus lunar) for the vantage and the demo time. Lighting runs through a Preetham sky, golden-hour haze that thins with altitude, eye adaptation when you look toward a low sun, a moonlit glitter path at night, and stars.
+- **Living water.** A Tessendorf FFT ocean, computed in a Web Worker and normalized to a calm late-October Puget Sound. Reflections come analytically from the same sky model. It adds sun or moon glitter, crest scattering and foam.
+- **Reports in the view.** Restrained pins and soft areas on the water, sized to each report's location uncertainty. A compass ribbon summarizes them, for example *"3 reports · N · 1–2 km · 22 min ago"*. A generated headline gives the story relative to where you stand.
+- **Drag the light.** A thin time ribbon colored by the real sky over the week (night, blue hour, golden hour, day). It works with a pointer or the keyboard, and has play/pause and *Back to now*.
+- **Story sheet.** A paper-and-ink sheet with the excerpt, facts, distance and direction from you, the group's week, and **Kin**: pod and family context with illustrated fin and saddle portraits.
+- **Binoculars.** *Look through binoculars* turns and zooms to the report and plays a clearly labeled **artistic impression**: a modeled, rigged orca pod sized to the report, surfacing, blowing and leaving foam rings. Orcas are never placed anywhere except the reported location, and only in this labeled mode.
+- **Four vantages.** Owen Beach, Point Robinson, Lincoln Park and Lime Kiln Point, chosen with a picker.
+- **Rendering.** Three.js `WebGPURenderer` with TSL; it falls back to WebGL2 automatically. Post-processing is bloom → ACES → SMAA → grain and vignette. Device pixel ratio is capped, rendering pauses when the tab is hidden or another view is open, and reduced-motion users get still frames.
 
-**Explore: Map & data**
-- A MapLibre map with a custom midnight style, hillshade, a legend, and color-independent markers. Selection syncs across the map, report list and timeline.
-- Filters: time window, region, population, verification, source type and bookmarked. Each has a reset and a helpful empty state.
-- Full report detail: observed vs reported time (late posts are flagged), time since observation, population, pod, count, direction, verification, location precision, source and reference, excerpt, possible duplicates and related reports.
-- Deduplication is visible: "18 reports · 15 independent observations"; reposts are linked, never merged.
-- Fallbacks: if tiles fail, an offline map draws a cached OSM water outline. Without WebGL, a simplified SVG map and the full list still work.
+### Chart (the Living Chart)
+- Paper, sepia relief, and **watercolor depth washes baked from real bathymetry**. It has engraved isobaths (10–200 m), land contours, sparse soundings, an ink coastline with classic offset waterlines, serif labels and a compass rose.
+- Group journeys are **drawn in ink** as new sightings appear during playback. They are dashed and labeled as links between observations, not routes.
+- Everything from the data view is kept: filters, an empty state, deduplication (*"18 reports · 15 independent observations"*), full report detail, bookmarks and simulated new reports. If tiles fail it shows an offline chart; without WebGL, a simplified SVG map plus the list.
 
-**Patterns**: twelve months of separate, illustrative data. It includes a monthly chart, a region comparison and a seasonal heatmap, with a population toggle and linked month/region selection. Each chart has a table view, and the page explains why counts reflect observer effort rather than whale numbers.
+### Patterns · Listening · Sources
+These pages are restyled on paper. **Patterns** shows a year of illustrative data, with a palette checked for color-vision deficiency on the paper surface. **Listening** has simulated hydrophones and an opt-in synthetic ambient sound. **Sources** is an honest overview: every real organization is *Not connected*.
 
-**Listening**: simulated hydrophone stations with generated spectrograms and detection histories. Detections are marked as machine-flagged or human-reviewed. A synthetic ambient sound plays only on request, is labeled as not a recording, and contains no orca sounds. There is also a link to Orcasound for real listening.
+## Data and assets (all public domain or open license)
 
-**Sources**: an honest connection overview. Every real organization is *Not connected*, and each also shows whether it is a *Potential integration* and whether it *Requires access review*. The page also notes that public visibility is not the same as permission.
+| What | Source | License | Where |
+|---|---|---|---|
+| Elevation (US) | USGS 3D Elevation Program, 1/3 arc-second DEM (COGs on AWS) | Public domain | `public/shoreline/*-height.png` |
+| Orthoimagery (US) | USGS The National Map *USGS Imagery Only* (NAIP-based) | Public domain | `public/shoreline/*-image.jpg` |
+| Elevation outside the US, bathymetry | AWS Terrain Tiles (Mapzen; SRTM, GMTED, ETOPO1, NOAA, CDEM…) | Open, attribution | `data/salish-relief.*`, `public/chart/*` |
+| Coastline / sea mask | © OpenStreetMap contributors (via OpenFreeMap / OpenMapTiles) | ODbL | `src/data/offline/salish-water.json`, chart layers |
+| Chart base tiles (optional, live) | OpenFreeMap, © OpenMapTiles, © OSM | ODbL / free | runtime |
+| Orca model | Modeled for this project (`scripts/build-orca.mjs`) | This repository's license | `public/models/orca.glb` |
+| Sky model | Preetham sky, adapted from three.js `SkyMesh` | MIT (three.js) | `src/shoreline/skyModel.ts` |
+| Fonts | Cormorant Garamond, Inter (via Fontsource) | SIL OFL | npm |
 
-**Saved** (stored on this device): a home region, bookmarks and sample alert rules. There are no accounts, no notification permission requests and no background notifications.
+Approximations, flagged where they occur: sea cells without source bathymetry are inpainted from neighboring depths (`data/salish-relief.json`). Canadian land has no public-domain imagery, so it is colored by elevation. Terrain beyond about 18 km is coarse.
 
-## Design decisions
+**Re-baking** (needs network once): `npm run bake:shoreline [vantageId]`, `npm run build:relief`, `npm run build:chart`, `npm run build:orca`. Vantages are configured in `src/data/vantages.json`.
 
-- **Experience first, data on demand.** The 3D sea is the front door. The dense map, filters and detail live under *Map & data*, which stays in sync with it.
-- **Honest by construction.** `isSimulated` sits on every record. A persistent *Demo data* badge, "demo time" labels, simulated source names and references, and artistic-impression captions keep the status clear. Nothing is ever labeled live.
-- **No invented geography.** Coastline, terrain and depth come from public datasets. Where the depth source had gaps (mostly Canadian waters), depths are inpainted from neighboring measurements and flagged as approximate in `public/data/salish-relief.json`. `npm run check:data` verifies that every report position and every possible trail between a group's reports lies over water.
-- **Performance and comfort.** The intro/pages and the diorama are separate WebGL scenes, and only the visible one renders. Device pixel ratio and pixel count are capped. Rendering pauses when the tab is hidden. With `prefers-reduced-motion`, scenes render still frames and camera moves are instant.
-- **Type:** Cormorant Garamond for editorial headings, Inter for data and controls. Chart colors were checked for color-vision deficiency and contrast against the dark surface.
+The ocean, sky and whale techniques were inspired by Dan Greenheck's [Tidewater](https://github.com/dgreenheck/tidewater) (MIT, WebGPU/WGSL). Orkin's implementation is independent and written for Three.js.
 
-## Project layout
+## Design notes
 
-```
-src/
-  data/            types, geography, sources, provider interface, mock provider
-    mock/          simulated sightings, 12-month history, hydrophone stations
-    offline/       cached OSM water outline (offline map + data checks)
-  lib/             time (demo clock), labels, reports (filters, dedupe, summary), routing
-  scene/           Three.js: OceanScene (sea level + orcas), Diorama (3D relief), shaders
-  state/           store (reducer + context), local preferences
-  views/           explore (Sea, Map & data), patterns, listening, sources
-public/data/       baked relief texture (height + sea mask) and metadata
-scripts/           data checks and the bake scripts for relief and coastline
-docs/INTEGRATION.md
-```
+- **Experience first, data one click away.** The shoreline answers the shore-watcher's question ("is anything out there, and where should I look?"). The chart holds everything else.
+- **Honest by construction.** Every record has `isSimulated`. There is a persistent *Demo data* badge and "demo time" labels, simulated source names and references, and an *Artistic impression* label on every orca rendering. The app never shows a live position.
+- **No invented geography.** Terrain, coastlines and depths come from public datasets, and approximations are documented. `npm run check:data` verifies report positions and every possible group link over water.
+- **Typography.** Cormorant Garamond for the editorial voice, Inter for data. Paper (#f1ebdf) and ink (#1c2330) on the chart and pages. Ivory type over the scene, with soft scrims for legibility.
 
 ## Limitations
 
-- All sightings, history and detections are simulated. The demo clock is fixed.
-- Pod and matriline names (J pod, L pod, T49As…) follow real conventions, but the reports about them are invented.
-- Relief is exaggerated vertically, and some depths are approximated (see above). Neither is suitable for navigation.
-- Inferred trails use a coarse mid-channel waypoint graph, so they show order and association, not paths.
-- Alerts are in-page demo messages only.
-- Live basemap and hillshade tiles need a network connection. The Sea view and the offline map do not.
+- All sightings, history and detections are simulated, and the demo clock is fixed (Sat Oct 24 2026, 4:40 PM PDT).
+- The orca is modeled procedurally rather than sculpted. It reads well at binocular distance but is not a close-up asset.
+- Terrain beyond the near tier is soft; vegetation and buildings are the orthophoto's colours, not geometry. There are no terrain shadows or reflections of the land in the water.
+- I only tested in headless software rendering. That exercised the WebGL2 path, but I couldn't measure GPU frame rate or the WebGPU path. The renderer caps resolution and pauses when hidden, but expect to tune it on real hardware and phones.
+- Alerts are in-page "Demo alert" messages only. Baked assets total about 18 MB and are lazy-loaded per vantage.
 
-## Future integrations
-
-See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for what it would take to replace the mock provider with authorized feeds.
-
-## Credits
-
-- Basemap: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
-- Elevation and bathymetry: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; SRTM, GMTED, ETOPO1, NOAA and others).
-- Ocean-rendering ideas (wave-spectrum ocean, lofted whale body posed in the vertex shader, physically inspired night sky) were inspired by Dan Greenheck's [Tidewater](https://github.com/dgreenheck/tidewater) (MIT). Orkin's implementation is independent and written for Three.js/WebGL.
-- Built with React, Vite, Three.js, MapLibre GL and Recharts.
+See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for replacing the mock provider with authorized feeds.

@@ -55,6 +55,12 @@ Each adapter normalizes its source into `SightingReport` (see `src/data/types.ts
 4. Update the *Sources* view: move the source to "Connected" only when it is genuinely live, and keep the demo dataset clearly separated.
 5. Replace the fixed demo clock (`src/lib/time.ts`) with real time, and keep "time since observation" honest about posting delays.
 
+## Shoreline vantages and real data
+
+The Shoreline view needs no data feed beyond reports, but each report needs reliable coordinates and a location uncertainty. Bearing and distance from the vantage (`src/lib/geo.ts`), the compass ribbon and the soft areas all come from `latitude`, `longitude` and `precisionRadiusM`. A live adapter must never round or invent precision. If a source gives only a place name, map it to an area with a large radius.
+
+New vantages are added in `src/data/vantages.json` and baked with `npm run bake:shoreline <id>` (USGS 3DEP and USGS orthoimagery, both public domain). Vantages should be public shorelines with legal access.
+
 ## Alerts
 
 Alert rules are currently stored in `localStorage` and shown only as in-page "Demo alert" messages. Real alerts would need a server, explicit user consent, a notification permission request at the moment it's needed, quiet hours, and wording that never urges people to rush to a location.

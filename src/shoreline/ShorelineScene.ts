@@ -164,9 +164,17 @@ export class ShorelineScene {
 
   setTime(ms: number) {
     this.sky.setTime(ms);
-    this.ocean.sunDir.value.copy(this.sky.sunDir);
-    this.ocean.sunColor.value.set(this.sky.sunColor.r, this.sky.sunColor.g, this.sky.sunColor.b);
-    this.ocean.sunGain.value = this.sky.sun.intensity / 5.2 + this.sky.moonLight.intensity * 1.5;
+    // the glitter path follows whichever light is up: the sun by day, the moon by night
+    const moonLit = this.sky.sunAlt < -2 && this.sky.moonLight.intensity > 0.01;
+    if (moonLit) {
+      this.ocean.sunDir.value.copy(this.sky.moonDir);
+      this.ocean.sunColor.value.set(0.78, 0.84, 1.0);
+      this.ocean.sunGain.value = this.sky.moonLight.intensity * 2.4;
+    } else {
+      this.ocean.sunDir.value.copy(this.sky.sunDir);
+      this.ocean.sunColor.value.set(this.sky.sunColor.r, this.sky.sunColor.g, this.sky.sunColor.b);
+      this.ocean.sunGain.value = this.sky.sun.intensity / 5.2;
+    }
     if (!this.running) this.render();
   }
 
