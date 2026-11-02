@@ -21,6 +21,7 @@ uniform sampler2D uNormals;
 uniform vec2 uRes;
 uniform float uYaw, uPitch, uHfov, uTime, uEye, uExag;
 uniform int uDbg;
+uniform vec2 uCloudSeed;
 uniform float uBands[10];
 uniform vec3 uSun;          // az, alt, visibility
 uniform vec4 uMoon;         // az, alt, illuminated fraction, visibility
@@ -197,7 +198,7 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     if (tr > 0.0 && el <= tp + tr) {
       float mpp = radians(DPP) * x.dtop;                 // metres per pixel at the ridge
       float xm = radians(mod(az, 360.0)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
-      if (mpp < 0.9) {
+      if (mpp < 0.9 && x.dtop < 1500.0) {
         // close enough to draw single firs against the sky; spacing uses the band's reference
         // distance so crowns don't squeeze into slivers where the ridge distance jumps
         float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
@@ -260,7 +261,7 @@ float cloudN(vec2 q) {
 vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
   vec2 p = d.xz / (d.y + 0.11);
-  vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
+  vec2 drift = vec2(uTime * 0.003, uTime * 0.001) + uCloudSeed;
   // stretch across the line of sight (relative to where you look), so decks lie in layers
   float cyw = cos(radians(uYaw)), syw = sin(radians(uYaw));
   vec2 pr = vec2(p.x * cyw - p.y * syw, p.x * syw + p.y * cyw);
@@ -298,6 +299,7 @@ vec3 sky(float az, float el, bool reflected) {
   vec3 d = dirOf(az, el);
   vec3 c = skyBase(az, el);
   float night = 1.0 - uDay;
+  vec4 cl = clouds(d, el, reflected);
   // stars
   if (night > 0.05 && el > 0.5) {
     vec2 g = vec2(mod(az, 360.0), el) / 0.32;
@@ -307,7 +309,7 @@ vec3 sky(float az, float el, bool reflected) {
       vec2 sp = cell + vec2(hash12(cell + 3.1), hash12(cell + 7.7));
       float dd = length((g - sp) * 0.32 / DPP);
       float tw = 0.75 + 0.25 * sin(uTime * (1.5 + r * 3.0) + r * 50.0);
-      c += vec3(0.85, 0.9, 1.0) * smoothstep(1.3, 0.2, dd) * night * night * (r - 0.975) * 40.0 * tw * (1.0 - uCover);
+      c += vec3(0.85, 0.9, 1.0) * smoothstep(1.3, 0.2, dd) * night * night * (r - 0.975) * 40.0 * tw * (1.0 - uCover) * (1.0 - cl.a);
     }
   }
   // moon with its phase
@@ -335,7 +337,6 @@ vec3 sky(float az, float el, bool reflected) {
     vec3 disc = mix(vec3(1.0, 0.62, 0.36), vec3(1.0, 0.97, 0.88), smoothstep(0.0, 12.0, uSun.y));
     c = mix(c, disc * (reflected ? 1.0 : 1.08), smoothstep(0.36, 0.28, sa) * (1.0 - smoothstep(0.75, 1.0, uCover)));
   }
-  vec4 cl = clouds(d, el, reflected);
   c = mix(c, cl.rgb, cl.a);
   // mist and haze sit low on the horizon
   float hazeBand = exp(-max(el, 0.0) / 2.2) * uHaze * 0.25;
@@ -601,11 +602,11 @@ vec4 orcas(float az, float el, bool mirror) {
         float bx0 = x * dir - Lh * 0.55 - y * 0.12;
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
-        float puff = smoothstep(1.0, 0.3, length(vec2(bx0 / bw, (by - 0.55) * 1.25))) * smoothstep(0.0, 0.15, by) * o.w;
-        puff *= smoothstep(0.25, 0.6, 0.55 + 0.45 * vnoise(vec2(x, y) * 4.0 + uTime));
+        float rr = length(vec2(bx0 / bw, (by - 0.55) * 1.25)) + (vnoise(vec2(x, y) * 3.0 + uTime) - 0.5) * 0.25;
+        float puff = smoothstep(1.0, 0.92, rr) * smoothstep(0.0, 0.08, by) * o.w;
         vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
-        acc.a = max(acc.a, puff * 0.7);
+        acc.a = max(acc.a, puff * 0.9);
       }
     }
   }
@@ -680,8 +681,7 @@ vec3 water(float az, float el, out float dist) {
   // breeze patches ("cat's paws") and glassy lanes, drifting slowly
   float rough = smoothstep(0.52, 0.74, fbm3(W / vec2(1400.0, 700.0) + vec2(t * 0.004, t * 0.002) + 3.7));
   // ripples laid across the line of sight, so reflections break into horizontal strokes
-  float cy = cos(radians(uYaw)), sy = sin(radians(uYaw));
-  vec2 R = vec2(W.x * cy - W.y * sy, W.x * sy + W.y * cy);
+  vec2 R = vec2(radians(mod(az, 360.0)) * d, d);   // across / along the line of sight: bands stay level
   float n1 = vnoise(vec2(R.x / 7.0, R.y / 1.1 - t * 0.42));
   float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
   float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
@@ -798,7 +798,7 @@ void main() {
       float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
       sil = mix(sil, sil * 1.5 + uSunGlow * 0.2, rim * 0.6 * max(0.0, cos(radians(az - uSun.x))));
       // the beach underfoot: a plain warm wash darkening toward the water, below the eye line
-      vec3 beach = mix(sil, uBeach * 0.78 * mix(0.5, 1.0, uDay), 0.6) * mix(0.8, 1.0, smoothstep(-30.0, -3.0, el));
+      vec3 beach = mix(sil, uBeach * 0.6 * mix(0.5, 1.0, uDay), 0.3);
       float edgeA = -2.0 - 2.5 * vnoise(vec2(mod(az, 360.0) * 0.35, 4.0));
       float under = smoothstep(edgeA + 1.5, edgeA - 3.0, el);
       c = mix(sil, beach, under);

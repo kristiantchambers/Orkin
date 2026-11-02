@@ -51,9 +51,9 @@ export class Panorama {
   private bands: number[] = [];
   /** degrees; yaw is unwrapped so turning is continuous */
   yaw = 0;
-  pitch = 1.5;
+  pitch = 2.6;
   hfov = 52;
-  private target = { yaw: 0, pitch: 1.5, hfov: 52 };
+  private target = { yaw: 0, pitch: 2.6, hfov: 52 };
   private running = false;
   private raf = 0;
   private last = 0;
@@ -109,7 +109,7 @@ export class Panorama {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uProfile', 'uNormals', 'uRes', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
+    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
       'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -312,6 +312,10 @@ export class Panorama {
     gl.uniform3f(u.uSun, this.sunAz, this.sunAlt, sunVis);
     gl.uniform4f(u.uMoon, this.moon.az, this.moon.alt, this.moon.ill, this.moon.alt > -1 ? this.moon.vis : 0);
     gl.uniform1f(u.uDay, this.daylight);
+    // each vantage and each day gets its own sky
+    const day = Math.floor((this.timeMs - 7 * 3_600_000) / 86_400_000);
+    const vs = [...this.vantage.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    gl.uniform2f(u.uCloudSeed, ((day * 7.31 + vs * 0.37) % 50), ((day * 3.17 + vs * 0.91) % 50));
     gl.uniform1f(u.uCover, w.cover);
     gl.uniform1f(u.uMist, w.mist);
     gl.uniform1f(u.uHaze, w.haze);
