@@ -25,7 +25,7 @@ export class OrcaPod {
     this.t = still ? 0 : 0;
     this.drift = 0;
     const n = Math.max(1, Math.min(5, count));
-    const spread = 14 + n * 6;
+    const spread = 5 + n * 2.5;
     const rnd = (i: number, k: number) => {
       const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
       return x - Math.floor(x);

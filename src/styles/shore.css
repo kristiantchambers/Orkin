@@ -57,13 +57,14 @@
 .pin { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; color: inherit; pointer-events: auto; transition: opacity 300ms ease; }
 .pin__stem { position: absolute; left: 0; bottom: 0; width: 1px; height: calc(34px + var(--lift, 0px)); background: linear-gradient(0deg, rgba(246, 241, 231, 0.9), rgba(246, 241, 231, 0)); transform: translateX(-0.5px); }
 .pin::after { content: ''; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f6f1e7; box-shadow: 0 0 10px rgba(246, 241, 231, 0.8); }
-.pin__label { position: absolute; left: 0; bottom: calc(38px + var(--lift, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; gap: 0; padding: 3px 9px 4px; border-radius: 3px; background: rgba(10, 14, 20, 0.42); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
-.pin__who { font-family: var(--font-serif); font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+.pin__label { position: absolute; left: 0; bottom: calc(38px + var(--lift, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; gap: 0; padding: 2px 6px 3px; border-radius: 3px; background: none; color: #fbf6ea; text-shadow: 0 1px 2px rgba(8, 12, 18, 0.55), 0 0 14px rgba(8, 12, 18, 0.45); }
+.pin__who { font-family: var(--font-serif); font-style: italic; font-size: 16px; font-weight: 600; letter-spacing: 0.01em; }
 .pin__when { font-size: 10.5px; letter-spacing: 0.08em; opacity: 0.85; text-transform: uppercase; }
 .pin:not(.is-recent) { filter: saturate(0.6); }
-.pin:not(.is-recent) .pin__label { opacity: 0.72; }
+.pin:not(.is-recent) .pin__label { opacity: 0.78; }
+.pin:hover .pin__label { color: #f9e7c2; }
 .pin.is-selected .pin__stem { height: calc(56px + var(--lift, 0px)); background: linear-gradient(0deg, #f3d9a4, rgba(243, 217, 164, 0)); }
-.pin.is-selected .pin__label { bottom: calc(60px + var(--lift, 0px)); color: #f9e7c2; background: rgba(10, 14, 20, 0.6); }
+.pin.is-selected .pin__label { bottom: calc(60px + var(--lift, 0px)); color: #f9e7c2; }
 .pin.is-selected::after { background: #f3d9a4; box-shadow: 0 0 16px #f3d9a4; }
 .pin:focus-visible { box-shadow: none; }
 .pin:focus-visible .pin__label { outline: 1px solid #f3d9a4; outline-offset: 4px; border-radius: 4px; }
@@ -112,7 +113,8 @@
 
 /* binoculars */
 .binocular { position: absolute; inset: 0; pointer-events: none; }
-.binocular__mask { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 58% at 50% 50%, transparent 72%, rgba(4, 6, 10, 0.88) 100%); }
+.binocular__mask { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 58% at var(--bino-x, 50%) 50%, transparent 72%, rgba(4, 6, 10, 0.88) 100%); }
+@media (min-width: 861px) { .shore.has-sheet .binocular__mask { --bino-x: 34%; } }
 .binocular__caption { position: absolute; left: 50%; top: 82px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
 .binocular__caption .serif { font-size: 1.6rem; }
 .binocular__tag { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: #f3d9a4; }

@@ -133,16 +133,18 @@ export function ShorelineView() {
       const r = selected.report;
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
       s.showPod(r.latitude, r.longitude, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      // frame roughly 50 m of water around the pod, the whales just below centre
-      const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(48 / 2 / selected.distance) * 180) / Math.PI));
+      // frame roughly 40 m of water around the pod, the whales just below centre
+      const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(40 / 2 / selected.distance) * 180) / Math.PI));
       const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
-      s.look(selected.bearing, hfov, waterEl + hfov * 0.08);
+      // on wide screens the story sheet covers the right; keep the pod in the open part of the view
+      const shift = !mobile ? hfov * 0.16 : 0;
+      s.look(selected.bearing + shift, hfov, waterEl + hfov * 0.12);
     } else {
       s.hidePod();
       if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 1.5);
     }
     if (reduced) void s.renderStill();
-  }, [state.binocular, selected, status, reduced]);
+  }, [state.binocular, selected, status, reduced, mobile]);
 
   // turn gently toward a newly selected report (without zooming)
   const lastTurn = useRef<string | null>(null);

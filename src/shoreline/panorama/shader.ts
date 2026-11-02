@@ -32,6 +32,8 @@ uniform int uAreaN;
 uniform vec4 uOrca[6];      // az, dist, surfacing 0–1, blow 0–1
 uniform vec4 uOrcaB[6];     // heading rel. to view (deg), size, tall fin, ring age
 uniform int uOrcaN;
+uniform vec4 uFerry;        // az, dist, |sin| of heading vs view (side-on = 1), visible
+uniform vec4 uBirds;        // az, el, phase, visible
 
 out vec4 fragColor;
 
@@ -131,6 +133,11 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     float bt = (b == 0 && minD < 1.0) ? -90.0 : (dm > dh ? -degrees(sqrt(2.0 * uEye / RE)) : waterEl(dm));
     float wl = waterEl(x.dtop);
     float tp = wl + (x.top - wl) * exagAt(x.dtop);
+    // near land: a brushy, irregular edge instead of the straight segments between samples
+    if (x.dtop < 600.0) {
+      float am = radians(mod(az, 360.0)) * x.dtop;
+      tp += degrees(((vnoise(vec2(am / 2.2, float(b))) - 0.5) * 1.6 + (vnoise(vec2(am / 0.7, float(b) + 3.0)) - 0.5) * 0.35) / x.dtop);
+    }
     if (el < bt) continue;
     float tr = treeRidge(x);
     float hm = 0.0;
@@ -456,6 +463,59 @@ vec4 orcas(float az, float el, bool mirror) {
   return acc;
 }
 
+// ───────────── life: the Point Defiance–Tahlequah ferry (illustrative schedule) and gulls ─────────────
+vec4 ferry(float az, float el, bool mirror) {
+  if (uFerry.w < 0.5) return vec4(0.0);
+  float d = uFerry.y;
+  float x = radians(mod(az - uFerry.x + 540.0, 360.0) - 180.0) * d;
+  float y = radians(el - waterEl(d)) * d;
+  if (mirror) y = -y;
+  float half_ = 41.0 * mix(0.28, 1.0, uFerry.z);   // an ~83 m double-ended ferry, foreshortened
+  float u = x / half_;
+  if (abs(u) > 1.05 || y < -0.5 || y > 19.0) return vec4(0.0);
+  // hull with a little sheer, superstructure, wheelhouses at both ends, one stack amidships
+  float hull = step(abs(u), 1.0 - 0.06 * smoothstep(0.0, 4.5, y)) * step(y, 4.5 + 0.6 * u * u);
+  float deck = step(abs(u), 0.82) * step(4.5, y) * step(y, 9.5);
+  float house = step(abs(u), 0.42) * step(9.5, y) * step(y, 12.5);
+  float stack = step(abs(u + 0.02), 0.06) * step(12.5, y) * step(y, 16.5);
+  float m = max(max(hull, deck), max(house, stack));
+  if (m < 0.5) return vec4(0.0);
+  float night = smoothstep(0.35, 0.95, 1.0 - uDay);
+  vec3 white = mix(vec3(0.93, 0.92, 0.88), uHazeAway * 0.6, night * 0.7);
+  vec3 green = vec3(0.12, 0.3, 0.22) * mix(1.0, 0.4, night);
+  vec3 c = white;
+  if (hull > 0.5 && y < 3.0) c = green;
+  if (stack > 0.5) c = mix(vec3(0.92, 0.9, 0.85), vec3(0.08), step(15.5, y));
+  // a row of windows on each deck, lit after dark
+  float win = step(0.5, fract(u * half_ / 2.4)) * (step(6.0, y) * step(y, 7.6) + step(10.4, y) * step(y, 11.6) * step(abs(u), 0.4));
+  c = mix(c, mix(vec3(0.25, 0.3, 0.35), vec3(1.0, 0.82, 0.5), night), win * (deck + house));
+  // atmospheric perspective like the land
+  float f = 1.0 - exp(-d * (0.55 + uHaze * 1.3) / 26000.0);
+  c = mix(c, hazeCol(az, el), f);
+  if (mirror) c = mix(c, uWater, 0.4);
+  return vec4(c, mirror ? 0.6 : 1.0);
+}
+
+vec4 birds(float az, float el) {
+  if (uBirds.w < 0.5) return vec4(0.0);
+  vec4 acc = vec4(0.0);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 off = vec2(hash12(vec2(fi, 1.0)) - 0.5, hash12(vec2(fi, 2.0)) - 0.5) * vec2(5.0, 2.2);
+    float baz = uBirds.x + off.x + sin(uTime * 0.3 + fi) * 0.25;
+    float bel = uBirds.y + off.y + sin(uTime * 0.5 + fi * 2.0) * 0.15;
+    float s = max(0.18, DPP * 6.0) * (0.8 + 0.4 * hash12(vec2(fi, 3.0)));   // wingspan in degrees, at least ~6 px
+    vec2 p = vec2(mod(az - baz + 540.0, 360.0) - 180.0, el - bel) / s;
+    if (abs(p.x) > 1.0 || abs(p.y) > 0.6) continue;
+    float flap = sin(uTime * 7.0 + fi * 1.7) * 0.35;
+    float wing = abs(p.x);
+    float yline = (0.25 + flap) * wing - 0.45 * wing * wing;   // a soft "m"
+    float w = smoothstep(0.09, 0.0, abs(p.y - yline)) * step(wing, 0.95);
+    if (w > acc.a) acc = vec4(vec3(0.2, 0.22, 0.28) * mix(0.5, 1.0, uDay), w);
+  }
+  return acc;
+}
+
 // ───────────── water ─────────────
 vec3 water(float az, float el, out float dist) {
   float a = tan(radians(-el));
@@ -505,6 +565,7 @@ vec3 water(float az, float el, out float dist) {
   }
   // whales mirrored
   if (uOrcaN > 0) { vec4 ow = orcas(az, el, true); refl = mix(refl, ow.rgb, ow.a * 0.6); }
+  { vec4 fw = ferry(az, el, true); refl = mix(refl, fw.rgb, fw.a * 0.7); }
   if (uDbg == 2) return vec3(b >= 0 ? 1.0 : 0.0, rough, landRefl);
   float cosT = max(0.0, sin(radians(-el)));
   float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
@@ -578,6 +639,14 @@ void main() {
     }
   } else {
     c = sky(az, el, false);
+  }
+  if (b < 0 || l.dmin > uFerry.y) {
+    vec4 fw = ferry(az, el, false);
+    c = mix(c, fw.rgb, fw.a);
+  }
+  if (b < 0 && el > horizon) {
+    vec4 bw = birds(az, el);
+    c = mix(c, bw.rgb, bw.a * 0.9);
   }
   if (uOrcaN > 0 && (b < 0 || l.dmin > 300.0)) {
     vec4 ow = orcas(az, el, false);

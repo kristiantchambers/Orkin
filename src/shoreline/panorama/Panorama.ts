@@ -4,6 +4,7 @@ import { moonIllumination, moonPosition, sunPosition } from '../../lib/astro';
 import { bearingDeg, curvatureDropM, distanceM } from '../../lib/geo';
 import { weatherAt, type Weather } from '../../lib/weather';
 import { OrcaPod } from './pod';
+import { ferryAt } from './ferry';
 
 export interface PanoTier { bbox: [number, number, number, number] }
 export interface PanoVantage {
@@ -110,7 +111,7 @@ export class Panorama {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const names = ['uProfile', 'uNormals', 'uRes', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
-      'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN'];
+      'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
 
     p(0.4, `Walking down to ${v.name}`);
@@ -169,7 +170,12 @@ export class Panorama {
     this.uniformsDirty = true;
   }
 
+  private timeMs = 0;
+  /** the ferry keeps sailing in real time while the demo clock stands still */
+  private clockOffsetMs() { return this.running ? (this.clock - 40) * 1000 : 0; }
+
   setTime(ms: number) {
+    this.timeMs = ms;
     const v = this.vantage;
     const s = sunPosition(ms, v.lat, v.lon);
     const m = moonPosition(ms, v.lat, v.lon);
@@ -285,6 +291,16 @@ export class Panorama {
     gl.uniform4fv(u.uOrca, o.a);
     gl.uniform4fv(u.uOrcaB, o.b);
     gl.uniform1i(u.uOrcaN, o.n);
+    // the ferry crosses on an illustrative schedule; gulls loaf about off the beach by day
+    const f = ferryAt(this.timeMs + this.clockOffsetMs());
+    if (f) {
+      const v = this.vantage;
+      const az = bearingDeg(v.lat, v.lon, f.lat, f.lon);
+      const d = distanceM(v.lat, v.lon, f.lat, f.lon);
+      gl.uniform4f(u.uFerry, az, d, Math.abs(Math.sin(((f.heading - az) * Math.PI) / 180)), d < 25_000 ? 1 : 0);
+    } else gl.uniform4f(u.uFerry, 0, 1e6, 1, 0);
+    const day = this.daylight > 0.3 && this.weather.mist < 0.6;
+    gl.uniform4f(u.uBirds, this.vantage.heading + 9 + Math.sin(this.clock * 0.02) * 6, 2.4 + Math.sin(this.clock * 0.013) * 0.8, 0, day && !this.opts.reducedMotion ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
