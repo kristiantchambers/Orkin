@@ -21,7 +21,7 @@ const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) 
 
 type Key = [number, Record<keyof Palette, string>];
 const KEYS: Key[] = [
-  [-18, { zenith: '#060a17', horizon: '#121a31', hazeSun: '#131a30', hazeAway: '#10172b', sunGlow: '#000000', forest: '#05080f', open: '#080b15', water: '#060b18', cloudLit: '#1b2340', cloudDark: '#0b0f1f', beach: '#0b0e17' }],
+  [-18, { zenith: '#080d1c', horizon: '#1a2443', hazeSun: '#1b2442', hazeAway: '#18213d', sunGlow: '#000000', forest: '#04070d', open: '#070a13', water: '#0a1224', cloudLit: '#232c4d', cloudDark: '#0e1326', beach: '#0b0e17' }],
   [-9, { zenith: '#18213f', horizon: '#3c456d', hazeSun: '#4d4a6e', hazeAway: '#303a62', sunGlow: '#1a1426', forest: '#0f1422', open: '#151a2a', water: '#10182c', cloudLit: '#4a5279', cloudDark: '#252b4a', beach: '#1a1c27' }],
   [-3.5, { zenith: '#2c3963', horizon: '#c08480', hazeSun: '#c47c72', hazeAway: '#5a6186', sunGlow: '#6b3b3b', forest: '#1a1e2c', open: '#2a2735', water: '#1d2841', cloudLit: '#d38c84', cloudDark: '#474766', beach: '#2c2b33' }],
   [0.5, { zenith: '#465b8c', horizon: '#f0a272', hazeSun: '#f39662', hazeAway: '#8c8cab', sunGlow: '#b35c34', forest: '#232836', open: '#4b3e45', water: '#283850', cloudLit: '#ff9f6c', cloudDark: '#6c6182', beach: '#4a4144' }],

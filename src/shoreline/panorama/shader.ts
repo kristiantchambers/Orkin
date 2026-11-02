@@ -58,7 +58,7 @@ float exagAt(float d) { return 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, 
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
 
 // ───────────── ridgeline profiles ─────────────
-struct L { bool has; float top; float dmin; float dtop; float forest; float urban; vec2 n; };
+struct L { bool has; float top; float dmin; float dtop; float forest; float urban; int b; int i0; float t; };
 uvec4 pf(int b, int i) { i = ((i % N) + N) % N; return texelFetch(uProfile, ivec2(i % 3600, b * 4 + i / 3600), 0); }
 float decA(uint v) { return float(v) / 65535.0 * 60.0 - 45.0; }
 float decD(uint v) { return exp(float(v) / 65534.0 * LOGMAX); }
@@ -76,14 +76,14 @@ L layer(int b, float az) {
     l = A;
     l.top = mix(A.top, C.top, t); l.dmin = mix(A.dmin, C.dmin, t); l.dtop = mix(A.dtop, C.dtop, t);
     l.forest = mix(A.forest, C.forest, t); l.urban = mix(A.urban, C.urban, t);
-    l.n = mix(nrm(b, i0), nrm(b, i0 + 1), t);
+    l.b = b; l.i0 = i0; l.t = t;
     return l;
   }
   // an island's end: slope the ridge down to the water over one sample
   L S = fromS(ha ? a : c);
   float k = ha ? t : 1.0 - t;
   S.top = mix(S.top, waterEl(S.dmin) - 0.002, smoothstep(0.0, 1.0, k));
-  S.n = nrm(b, ha ? i0 : i0 + 1);
+  S.b = b; S.i0 = ha ? i0 : i0 + 1; S.t = 0.0;
   return S;
 }
 
@@ -272,7 +272,8 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   float fk = smoothstep(0.1, 0.6, l.forest);
   vec3 base = mix(uOpen, uForest, fk);
   // real hillside shading: the visible face's surface normal against the real sun
-  vec3 Nn = vec3(l.n.x, sqrt(max(0.05, 1.0 - dot(l.n, l.n))), l.n.y);
+  vec2 ln = mix(nrm(l.b, l.i0), nrm(l.b, l.i0 + 1), l.t);   // fetched only for land pixels
+  vec3 Nn = vec3(ln.x, sqrt(max(0.05, 1.0 - dot(ln, ln))), ln.y);
   float lam = dot(normalize(Nn), SUND);
   float face = 0.5 - 0.5 * cos(radians(az - uSun.x));
   float sunUp = smoothstep(-2.0, 6.0, uSun.y) * (1.0 - smoothstep(0.6, 1.0, uCover) * 0.85);
@@ -322,18 +323,26 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   c *= 1.0 - edge * 0.2 * (1.0 - f) ;
   // night: town lights near the waterline where the imagery is built-up
   float night = smoothstep(0.35, 0.95, 1.0 - uDay);
-  if (night > 0.0 && l.urban > 0.04 && d < 45000.0) {
-    float cw = max(degrees(28.0 / d), DPP * 2.5);
-    float ch = max(degrees(7.0 / d) * exagAt(d), DPP * 2.5);
-    vec2 g = vec2(mod(az, 360.0) / cw, (el - bot) / (ch * LSTRETCH));
-    vec2 cell = floor(g);
-    float r = hash12(cell + float(b) * 13.0);
-    if (cell.y >= 0.0 && cell.y < 3.0 && r > 1.0 - l.urban * 0.55 * (1.0 - cell.y * 0.25)) {
-      vec2 sp = cell + 0.5 + (vec2(hash12(cell + 1.3), hash12(cell + 9.1)) - 0.5) * 0.7;
-      vec2 dd = (g - sp) * vec2(cw, ch) / DPP / vec2(1.0, LSTRETCH);
-      float glow = exp(-dot(dd, dd) / 1.1) + exp(-dot(dd, dd) / 9.0) * 0.18;
-      vec3 lc = mix(vec3(1.0, 0.76, 0.42), vec3(0.85, 0.9, 1.0), step(0.8, hash12(cell + 4.0)));
-      c += lc * glow * night * (0.6 + 0.4 * hash12(cell + 2.0));
+  if (night > 0.0 && l.urban > 0.04 && l.dmin < 45000.0) {
+    // lights sit at fixed points along the shore: each azimuth cell may hold one light, its height
+    // measured from that cell's own waterline (so rows don't slant with the shoreline)
+    float D = l.dmin;
+    float cw = max(degrees(32.0 / D), DPP * 3.0);
+    float ci = floor(mod(az, 360.0) / cw);
+    for (int k = 0; k < 3; k++) {
+      vec2 cell = vec2(ci, float(k));
+      float r = hash12(cell + float(b) * 13.0);
+      if (r < 1.0 - l.urban * 0.6 * (1.0 - float(k) * 0.3)) continue;
+      float caz = (ci + 0.2 + 0.6 * hash12(cell + 1.3)) * cw;
+      L lc = layer(b, caz);
+      if (!lc.has || lc.urban < 0.03) continue;
+      float wl = waterEl(lc.dmin);
+      float hgt = (2.0 + float(k) * 7.0 + 5.0 * hash12(cell + 9.1)) * exagAt(lc.dmin);
+      float lel = wl + degrees(hgt / lc.dmin);
+      vec2 dd = vec2(angDist(az, caz), (el - lel) / LSTRETCH) / DPP;
+      float glow = exp(-dot(dd, dd) / 0.9) + exp(-dot(dd, dd) / 8.0) * 0.15;
+      vec3 lcol = mix(vec3(1.0, 0.76, 0.42), vec3(0.85, 0.9, 1.0), step(0.8, hash12(cell + 4.0)));
+      c += lcol * glow * night * (0.55 + 0.45 * hash12(cell + 2.0));
     }
   }
   return c;
