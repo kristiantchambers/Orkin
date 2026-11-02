@@ -115,7 +115,7 @@
 
 /* binoculars */
 .binocular { position: absolute; inset: 0; pointer-events: none; }
-.binocular__mask { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 58% at var(--bino-x, 50%) 50%, transparent 72%, rgba(4, 6, 10, 0.88) 100%); }
+.binocular__mask { position: absolute; inset: 0; background: radial-gradient(ellipse 62% 70% at var(--bino-x, 50%) 50%, transparent 78%, rgba(4, 6, 10, 0.5) 100%); }
 @media (min-width: 861px) { .shore.has-sheet .binocular__mask { --bino-x: 34%; } }
 .binocular__caption { position: absolute; left: 50%; top: 82px; padding: 4px 12px; border-radius: 999px; background: rgba(8, 12, 18, 0.45); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
 .binocular__caption .serif { font-size: 1.6rem; }
@@ -236,3 +236,5 @@
 @media (min-width: 861px) {
   .shore.has-sheet .binocular__close, .shore.has-sheet .binocular__caption .serif { display: none; }
 }
+/* in the binocular plate the pin rides above the blows */
+.shore.is-binocular .pin.is-selected { --lift: 70px; }

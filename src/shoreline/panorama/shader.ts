@@ -22,7 +22,8 @@ uniform vec2 uRes;
 uniform float uYaw, uPitch, uHfov, uTime, uEye, uExag;
 uniform int uDbg;
 uniform vec2 uCloudSeed;
-uniform float uRefAz;   // bearing behind the viewer: texture coordinates wrap there, never in view
+uniform float uRefAz;
+uniform float uBino;    // 0 = panorama, 1 = the binocular plate (far shores compressed into flat misty layers)
 float AZW(float a) { return mod(a - uRefAz, 360.0); }
 uniform float uBands[10];
 uniform vec3 uSun;          // az, alt, visibility
@@ -61,7 +62,10 @@ float fbm3(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { s += 
 
 vec3 dirOf(float az, float el) { float a = radians(az), e = radians(el); return vec3(sin(a) * cos(e), sin(e), cos(a) * cos(e)); }
 float angDist(float a, float b) { return abs(mod(a - b + 540.0, 360.0) - 180.0); }
-float exagAt(float d) { return 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d); }
+float exagAt(float d) {
+  float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
+  return mix(e, 0.2, uBino * smoothstep(1200.0, 2200.0, d));
+}
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
 
 // ───────────── ridgeline profiles ─────────────
@@ -474,9 +478,14 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   // on clear days the far mountains stay legible (poster contrast); haze and cloud flatten them
   float fmax = mix(0.66, 0.95, clamp(max(uHaze * 1.2, uCover * 0.9) + uMist, 0.0, 1.0));
   // through binoculars, the air between you and a far shore shows: it pales behind the subject
-  float zoomAir = smoothstep(12.0, 3.0, uHfov) * smoothstep(1200.0, 2500.0, d);
-  f = max(f, zoomAir * 0.5);
-  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, max(fmax, zoomAir * 0.55)));
+  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, fmax));
+  if (uBino > 0.0 && d > 1200.0) {
+    // the binocular plate: each far shore a single flat tone, paler with every layer back
+    float layerK = clamp(log(d / 1200.0) / log(60.0), 0.0, 1.0);
+    vec3 flatC = mix(mix(uForest, uOpen, 0.3) * mix(0.9, 1.15, uDay), hazeCol(az, 0.5), 0.42 + 0.5 * layerK);
+    flatC *= mix(0.94, 1.04, smoothstep(0.0, 1.0, v));
+    c = mix(c, flatC, uBino);
+  }
   // low mist pooling against the water, most on mornings in the plan
   float hAbove = radians(el - waterEl(d)) * d / exagAt(d);
   c = mix(c, mistCol(az), mistAt(az, hAbove, d));
@@ -605,8 +614,10 @@ vec4 orcas(float az, float el, bool mirror) {
     }
     if (!mirror) {
       // white water where the body breaks the surface
-      // a lip of white water along the body and a short wake behind it, seen just above the surface
       float along = x * dir;
+      // the body sits in the water: a dark band of shadow right at the waterline
+      if (whale == 0.0 && acc.a == 0.0 && abs(along) < Lh * 0.95 && y < 0.0 && y > -0.12 * size * emerge) acc = vec4(uWater * 0.45, 0.7);
+      // a lip of white water along the body and a short wake behind it, seen just above the surface
       float lip = smoothstep(Lh * 1.05, Lh * 0.75, abs(along + 0.05 * Lh)) * smoothstep(0.18 * size, 0.0, abs(y + 0.03)) * emerge * 0.8;
       float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
       float wash = max(lip, wake * emerge) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
@@ -618,7 +629,7 @@ vec4 orcas(float az, float el, bool mirror) {
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
         float rr = length(vec2(bx0 / bw, (by - 0.55) * 1.25)) + (vnoise(vec2(x, y) * 3.0 + uTime) - 0.5) * 0.25;
-        float puff = smoothstep(1.0, 0.86, rr) * smoothstep(0.0, 0.08, by) * o.w * mix(0.55, 0.85, smoothstep(1.0, 0.3, by));
+        float puff = smoothstep(1.0, 0.7, rr) * smoothstep(0.0, 0.08, by) * o.w * mix(0.35, 0.8, smoothstep(1.0, 0.3, by));
         vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff);
@@ -737,7 +748,7 @@ vec3 water(float az, float el, out float dist) {
   }
   SMOOTHNEAR = true;
   // whales mirrored
-  if (uOrcaN > 0) { vec4 ow = orcas(az, el, true); refl = mix(refl, ow.rgb, ow.a * 0.6); }
+  if (uOrcaN > 0) { vec4 ow = orcas(az, el, true); refl = mix(refl, ow.rgb, ow.a * 0.32); }
   { vec4 fw = ferry(az, el, true); refl = mix(refl, fw.rgb, fw.a * 0.7); }
   if (uDbg == 2) return vec3(b >= 0 ? 1.0 : 0.0, rough, landRefl);
   float cosT = max(0.0, sin(radians(-el)));

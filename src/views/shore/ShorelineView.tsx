@@ -133,20 +133,15 @@ export function ShorelineView() {
       const r = selected.report;
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
       s.showPod(r.latitude, r.longitude, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      // frame the pod with the far shore and a strip of sky above it (whales in the lower third)
+      // the binocular plate: the pod large in frame, far shores laid low behind as misty bands
       const n = Math.max(1, Math.min(5, r.animalCount?.max ?? 3));
-      const span = (n - 1) * 9 + 22;
-      const aspect = s.aspect;
+      const span = (Math.min(n, 3) - 1) * 10 + 26;
       const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
-      const ridge = Math.max(waterEl + 0.3, s.landTop(selected.bearing));
-      const vNeed = (ridge - waterEl) / 0.48;                 // water line at ~30% from the bottom, a band of sky above the ridge
-      const podFov = (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 1 : 0.8);
-      // show the far treeline when it fits, but never let the pod shrink below about a fifth of the frame
-      const hfov = Math.max(0.6, Math.min(16, Math.max(podFov, Math.min(vNeed * aspect, podFov * 1.7))));
-      const vfov = hfov / aspect;
+      const hfov = Math.max(0.6, Math.min(16, (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 0.9 : 0.62)));
+      const vfov = hfov / s.aspect;
       // on wide screens the story sheet covers the right; keep the pod in the open part of the view
       const shift = !mobile ? hfov * 0.16 : 0;
-      s.look(selected.bearing + shift, hfov, waterEl + vfov * 0.2);
+      s.look(selected.bearing + shift, hfov, waterEl + vfov * 0.14);
     } else {
       s.hidePod();
       if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 2.0);

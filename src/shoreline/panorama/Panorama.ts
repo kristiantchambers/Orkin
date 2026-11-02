@@ -65,6 +65,9 @@ export class Panorama {
   daylight = 1;
   weather: Weather = weatherAt(0);
   readonly pod = new OrcaPod();
+  /** 0..1 blend into the binocular plate */
+  private bino = 0;
+  private binoTarget = 0;
   private areas: (AreaSpec & { emphasis: number })[] = [];
   onFrame?: () => void;
   private disposed = false;
@@ -109,7 +112,7 @@ export class Panorama {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
+    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uBino', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
       'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -297,11 +300,15 @@ export class Panorama {
   showPod(lat: number, lon: number, travelDeg: number, count: number) {
     const v = this.vantage;
     this.pod.show(distanceM(v.lat, v.lon, lat, lon), bearingDeg(v.lat, v.lon, lat, lon), travelDeg, count, this.opts.reducedMotion);
+    this.binoTarget = 1;
+    if (!this.running) this.bino = 1;
     this.uniformsDirty = true;
     if (!this.running) this.render();
   }
   hidePod() {
     this.pod.hide();
+    this.binoTarget = 0;
+    if (!this.running) this.bino = 0;
     if (!this.running) this.render();
   }
 
@@ -345,6 +352,7 @@ export class Panorama {
     gl.uniform1f(u.uYaw, this.yaw);
     gl.uniform1f(u.uPitch, this.pitch);
     gl.uniform1f(u.uHfov, this.hfov);
+    gl.uniform1f(u.uBino, this.bino);
     gl.uniform1i(u.uDbg, (this as unknown as { dbg?: number }).dbg ?? 0);
     gl.uniform1f(u.uTime, this.clock % 2000);
     const o = this.pod.uniforms(this.vantage.lat);
@@ -377,6 +385,7 @@ export class Panorama {
     this.pitch += (this.target.pitch - this.pitch) * k;
     this.hfov *= Math.pow(this.target.hfov / this.hfov, k);
     this.pod.update(dt);
+    this.bino += (this.binoTarget - this.bino) * (1 - Math.exp(-dt * 3));
     this.render();
     this.onFrame?.();
     this.raf = requestAnimationFrame(this.frame);
