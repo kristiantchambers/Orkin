@@ -179,7 +179,7 @@ export function ShorelineView() {
       if (!r || r.distance > 30_000) { el.style.opacity = '0'; continue; }
       const p = s.project(r.report.latitude, r.report.longitude, 0.5);
       const w = root.clientWidth, h = root.clientHeight;
-      const on = p.visible && p.x > -60 && p.x < w + 60 && p.y > 40 && p.y < h - 40;
+      const on = p.visible && p.x > 36 && p.x < w - 36 && p.y > 40 && p.y < h - 40;
       el.style.opacity = on ? '' : '0';
       el.style.pointerEvents = on ? '' : 'none';
       if (on) placed.push({ el, x: p.x, y: p.y, sel: el.classList.contains('is-selected') });

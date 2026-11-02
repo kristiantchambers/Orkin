@@ -203,6 +203,7 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
         float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
         float ym = radians(el - tp) * x.dtop;
         xm = radians(mod(az, 360.0)) * Dr;
+        ym /= max(0.05, smoothstep(0.5, 5.0, radians(x.top - wl) * x.dtop));
         if (ym > 0.0 && firAt(vec2(xm, ym), float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), 0.0, 0.0) > 0.0) {
           l = x; bot = bt; top = el + DPP * 0.5; return b;
         }
@@ -260,7 +261,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
   vec2 p = d.xz / (d.y + 0.11);
   vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
-  vec2 q = p * vec2(0.9, 1.05) + drift;
+  vec2 q = p * vec2(0.55, 1.7) + drift;
   float n = cloudN(q);
   float thr = mix(0.6, 0.36, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
@@ -275,8 +276,9 @@ vec4 clouds(vec3 d, float h, bool soft) {
   float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 1.6 - facing * 0.22 * lowSun, 0.0, 1.0);
   // toward the sun the lit rims are thin; widen the tone steps so they read as glow, not scribble
   float towardSun = pow(max(0.0, dot(d, SUND)), 3.0);
-  float w = (soft ? 0.12 : 0.025) + towardSun * 0.12;
-  float t1 = smoothstep(0.36 - w, 0.36 + w, L), t2 = smoothstep(0.62 - w, 0.62 + w, L);
+  float w = (soft ? 0.12 : 0.012) + towardSun * 0.08;
+  // two flat tones: the body, and a lit cap where the cloud thins toward the light
+  float t1 = 1.0, t2 = smoothstep(0.58 - w, 0.58 + w, L);
   vec3 body = mix(uCloudDark, uCloudLit, 0.55);
   vec3 col = mix(uCloudDark, body, t1);
   col = mix(col, uCloudLit, t2);
@@ -384,7 +386,8 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     }
     float shoulder = dot(normalize(-mv + 1e-4), normalize(vec2(sunSide * 0.6, 0.8)));
     float big = vnoise(vec2(xm / 60.0, yW / 35.0));
-    dab = mix(0.5, 0.44 + 0.12 * shoulder * (1.0 - smoothstep(0.1, 0.45, md)) - 0.08 * smoothstep(0.3, 0.6, md) + (big - 0.5) * 0.25, fk);
+    float upSlope = smoothstep(0.0, 120.0, yW);
+    dab = mix(0.5, 0.47 + 0.05 * shoulder * (1.0 - smoothstep(0.1, 0.45, md)) - 0.04 * smoothstep(0.3, 0.6, md) + (big - 0.5) * 0.3 + upSlope * 0.06, fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
@@ -585,7 +588,7 @@ vec4 orcas(float az, float el, bool mirror) {
       // white water where the body breaks the surface
       // a lip of white water along the body and a short wake behind it, seen just above the surface
       float along = x * dir;
-      float lip = smoothstep(Lh * 1.15, Lh * 0.7, abs(along + 0.05 * Lh)) * smoothstep(0.45 * size, 0.0, abs(y + 0.08)) * emerge;
+      float lip = smoothstep(Lh * 1.05, Lh * 0.75, abs(along + 0.05 * Lh)) * smoothstep(0.18 * size, 0.0, abs(y + 0.03)) * emerge * 0.8;
       float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
       float wash = max(lip, wake * emerge) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
       if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(vec3(0.94, 0.95, 0.93) * mix(0.55, 1.0, uDay), clamp(wash, 0.0, 0.95)); }
@@ -597,7 +600,7 @@ vec4 orcas(float az, float el, bool mirror) {
         float bw = 0.35 * size + by * 0.9 * size;
         float puff = smoothstep(1.0, 0.3, length(vec2(bx0 / bw, (by - 0.55) * 1.25))) * smoothstep(0.0, 0.15, by) * o.w;
         puff *= smoothstep(0.25, 0.6, 0.55 + 0.45 * vnoise(vec2(x, y) * 4.0 + uTime));
-        vec3 bc = mix(vec3(0.98, 0.98, 0.96), uCloudLit, 0.25) * mix(0.6, 1.0, uDay);
+        vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff * 0.7);
       }
@@ -703,12 +706,13 @@ vec3 water(float az, float el, out float dist) {
   if (b < 0 && bLo >= 0) { b = bLo; l = l2; bot = bot2; top = top2; er = elr - spread; }
   int bHi = hitLand(azr, elr + spread, d, l2, bot2, top2);
   if (b < 0 && bHi >= 0) { b = bHi; l = l2; bot = bot2; top = top2; er = elr + spread; }
-  float cover = b >= 0 ? smoothstep(-spread, spread, top - elr) * smoothstep(-spread, spread, elr - bot) : 0.0;
+  // fade only at a top edge with open sky behind (land behind it continues the reflection)
+  float cover = b >= 0 ? (bHi >= 0 ? 1.0 : smoothstep(-spread, spread, top - elr)) * smoothstep(-spread, spread, elr - bot) : 0.0;
   float landRefl = 0.0;
   if (b >= 0) {
-    LSTRETCH = 7.0;
+    LSTRETCH = 7.0; EDGEK = 0.0;
     vec3 lc = landCol(b, l, azr, er, bot, top);
-    LSTRETCH = 1.0;
+    LSTRETCH = 1.0; EDGEK = 1.0;
     landRefl = smoothstep(0.0, 1.0, cover) * (1.0 - rough * 0.3);
     SMOOTHNEAR = true;
     refl = mix(refl, lc * vec3(0.84, 0.88, 0.92), landRefl);
