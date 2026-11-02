@@ -38,7 +38,7 @@ export class OrcaPod {
       north: (rnd(i, 2) - 0.5) * 14,
       size: i === 0 && n > 1 ? 1.15 : i === n - 1 && n > 2 ? 0.7 : 0.9,
       tall: i === 0 && n > 1,
-      offset: [0, 0.9, 2.2, 5.6, 6.8][i] + rnd(i, 3) * 0.4,
+      offset: [0, 0.5, 0.9, 5.6, 6.2][i] + rnd(i, 3) * 0.2,
     }));
     void spread;
     if (still) this.settle();
@@ -50,7 +50,8 @@ export class OrcaPod {
 
   /** A composed still for reduced motion: whales mid-roll, one blowing. */
   settle() {
-    this.t = 1.2;
+    // a moment when every whale is well up (offsets keep them within the rise)
+    this.t = 1.0;
   }
 
   update(dt: number) {
@@ -78,7 +79,7 @@ export class OrcaPod {
       const p = (((this.t + w.offset) % 9) + 9) % 9;
       const emerge = p < 1.3 ? Math.sin((p / 1.3) * Math.PI * 0.5) : p < 4.2 ? Math.cos(((p - 1.3) / 2.9) * Math.PI * 0.5) : 0;
       const blow = p < 2.6 ? 1 - p / 2.6 : 0;
-      a.set([az, d, emerge, blow], i * 4);
+      a.set([az, d, emerge < 0.3 ? 0 : emerge, blow], i * 4);
       b.set([this.travel - az, w.size, w.tall ? 1 : 0, 0], i * 4);
     });
     return { a, b, n: this.whales.length };

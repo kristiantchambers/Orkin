@@ -23,9 +23,9 @@ if (q.get('pod')) {
     const dist = 2 * R * Math.asin(Math.sqrt(a));
     const brg = (Math.atan2(Math.sin(dLon) * Math.cos(lat * rad), Math.cos(v.lat * rad) * Math.sin(lat * rad) - Math.sin(v.lat * rad) * Math.cos(lat * rad) * Math.cos(dLon)) / rad + 360) % 360;
     const span = (Math.min(+(q.get('n') || 4), 3) - 1) * 7 + 10;
-    const hfov = (2 * Math.atan(span / 2 / dist) / rad) / 0.5;
+    const hfov = (2 * Math.atan(span / 2 / dist) / rad) / 0.6;
     const wl = Math.atan2(-2.7 - dist * dist / (2 * 7323000), dist) / rad;
-    s.look(brg, hfov, wl + hfov / s.aspect * 0.08, true);
+    s.look(brg, hfov, wl + hfov / s.aspect * 0.02, true);
   }
 }
 s.render();

@@ -137,11 +137,11 @@ export function ShorelineView() {
       const n = Math.max(1, Math.min(5, r.animalCount?.max ?? 3));
       const span = (Math.min(n, 3) - 1) * 7 + 10;
       const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
-      const hfov = Math.max(0.6, Math.min(16, (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 0.8 : 0.5)));
+      const hfov = Math.max(0.6, Math.min(16, (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 0.85 : 0.6)));
       const vfov = hfov / s.aspect;
       // on wide screens the story sheet covers the right; keep the pod in the open part of the view
       const shift = !mobile ? hfov * 0.16 : 0;
-      s.look(selected.bearing + shift, hfov, waterEl + vfov * 0.08);
+      s.look(selected.bearing + shift, hfov, waterEl + vfov * 0.02);
     } else {
       s.hidePod();
       if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 2.0);
@@ -186,7 +186,7 @@ export function ShorelineView() {
       let row = 0;
       while (rows[row]?.some((o) => Math.abs(o.x - it.x) < 118)) row++;
       (rows[row] ??= []).push({ x: it.x });
-      it.el.style.setProperty('--lift', `${row * 40}px`);
+      it.el.style.setProperty('--lift', `${row * 46}px`);
       // keep labels inside the frame near its edges (the stem stays on the report)
       const w = root.clientWidth;
       it.el.style.setProperty('--nudge', `${Math.max(64 - it.x, Math.min(0, w - 64 - it.x))}px`);

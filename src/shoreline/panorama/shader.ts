@@ -65,7 +65,10 @@ vec3 dirOf(float az, float el) { float a = radians(az), e = radians(el); return 
 float angDist(float a, float b) { return abs(mod(a - b + 540.0, 360.0) - 180.0); }
 float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
-  return mix(e, 0.09, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
+  // the plate: land behind the pod laid low, each farther range a little taller so they layer
+  float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
+  float layered = 0.05 + 0.55 * lk * lk;
+  return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
 
@@ -312,7 +315,7 @@ vec3 sky(float az, float el, bool reflected) {
   float night = 1.0 - uDay;
   vec4 cl = clouds(d, el, reflected);
   // stars
-  if (night > 0.05 && el > 0.5) {
+  if (night > 0.05 && el > 0.5 && !reflected) {
     vec2 g = vec2(AZW(az), el) / 0.32;
     vec2 cell = floor(g);
     float r = hash12(cell);
@@ -631,16 +634,22 @@ vec4 orcas(float az, float el, bool mirror) {
       float lip = smoothstep(Lh * 1.05, Lh * 0.75, abs(along + 0.05 * Lh)) * smoothstep(0.18 * size, 0.0, abs(y + 0.03)) * emerge * 0.8;
       float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
       float wash = max(lip, wake * emerge * 0.6) * smoothstep(0.3, 0.7, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
-      if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(vec3(0.94, 0.95, 0.93) * mix(0.55, 1.0, uDay), clamp(wash, 0.0, 0.95)); }
+      if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(mix(uWater, vec3(0.94, 0.95, 0.93), 0.7) * mix(0.55, 1.0, uDay), clamp(wash * 0.65, 0.0, 0.7)); }
       // blow: a soft column that rises, leans with the breeze and fades
       if (o.w > 0.0) {
         float hb = 3.6 * size * (0.4 + 0.6 * (1.0 - o.w));
         float bx0 = x * dir - Lh * 0.55 - y * 0.12;
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
-        float rr = length(vec2(bx0 / bw, (by - 0.55) * 1.25)) + (vnoise(vec2(x, y) * 3.0 + uTime) - 0.5) * 0.25;
-        float puff = smoothstep(1.0, 0.7, rr) * smoothstep(0.0, 0.08, by) * o.w * mix(0.35, 0.8, smoothstep(1.0, 0.3, by));
-        vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay);
+        // a flared plume: narrow at the blowhole, opening upward, rounded and ragged at the top
+        // a column that blooms into a soft, bushy crown
+        float halfW = (0.1 + 0.35 * by) * size;
+        float cone = max(abs(bx0) / max(halfW, 1e-3), by / 0.8);
+        vec2 cp = vec2(bx0 / (0.55 * size), (by - 0.78) / 0.3);
+        float crownR = 1.0 + (vnoise(vec2(atan(cp.y, cp.x) * 2.0, uTime * 0.4)) - 0.5) * 0.35;
+        float rr = min(cone, length(cp) / crownR);
+        float puff = smoothstep(1.0, 0.94, rr) * step(0.0, by) * o.w * 0.92;
+        vec3 bc = mix(vec3(1.0, 1.0, 0.98), uCloudLit, 0.15) * mix(0.65, 1.05, uDay) * mix(0.9, 1.0, smoothstep(0.85, 0.4, rr));
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff);
       }
@@ -722,7 +731,7 @@ vec3 water(float az, float el, out float dist) {
   float n2 = vnoise(vec2(R.x / 2.6 + 7.0, R.y / 0.45 + t * 0.85));
   float nx = vnoise(vec2(R.x / 5.0 + 3.1, R.y / 1.0 - t * 0.33));
   vec2 slope = vec2((nx - 0.5) * 0.4, n1 * 0.4 + n2 * 0.6 - 0.5) * (0.07 + 0.06 * rough) * amp;
-  slope *= mix(0.4, 1.0, smoothstep(3.0, 12.0, uHfov));   // binoculars: glassier, fewer stripes
+  slope *= mix(0.25, 1.0, smoothstep(3.0, 12.0, uHfov));   // binoculars: glassier, fewer stripes
   float azr = az + degrees(slope.x) * 1.4;
   float elr = -el + degrees(slope.y) * 2.0 + rough * 0.12;
   // painterly horizontal strokes
@@ -784,6 +793,11 @@ vec3 water(float az, float el, out float dist) {
     float g = (spec + path * (0.25 + 1.6 * sparkle * mix(0.35, 1.0, smoothstep(3.0, 10.0, uHfov)))) * strength;
     c += lcol * g * (0.6 + 0.4 * rough);
   }
+  // poster water: the nearest water a deeper tone, with a few long, soft bands of light laid across it
+  float nearK = 1.0 - smoothstep(30.0, 600.0, d);
+  c *= mix(1.0, 0.8, nearK * (1.0 - uBino));
+  float bandsL = smoothstep(0.62, 0.8, vnoise(vec2(log(d) * 7.0, 3.0))) * smoothstep(40.0, 200.0, d) * (1.0 - smoothstep(3000.0, 9000.0, d));
+  c = mix(c, mix(c, hazeCol(az, 2.0) * 1.05, 0.5), bandsL * 0.45 * (1.0 - landRefl * 0.7));
   // distance haze over the water
   float f = 1.0 - exp(-d * (0.6 + uHaze * 1.4) / 30000.0);
   c = mix(c, hazeCol(az, 0.0), clamp(f * 0.85, 0.0, 0.95));
