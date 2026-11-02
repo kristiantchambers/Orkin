@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { reflect, Fn, float, mix, normalize, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3, cameraPosition, length, max, pow, dot, saturate } from 'three/tsl';
+import { reflect, Fn, float, mix, normalize, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3, cameraPosition, length, max, pow, dot, saturate, sin, step, mx_noise_float } from 'three/tsl';
 
 const R_EFF = 6_371_008.8 / (1 - 0.13);
 
@@ -23,6 +23,12 @@ export class Ocean {
   sunColor = uniform(new THREE.Vector3(1, 1, 1));
   deepColor = uniform(new THREE.Vector3(0.0018, 0.016, 0.024));
   scatterColor = uniform(new THREE.Vector3(0.011, 0.145, 0.122));
+  /** seconds, for the lapping shore foam */
+  time = uniform(0);
+  /** near-tier local rectangle (x0, z0, x1, z1) the shore mask covers */
+  private shoreRect = uniform(new THREE.Vector4(0, 0, 1, 1));
+  private shoreTex: THREE.Texture = Object.assign(new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1), { needsUpdate: true });
+  private shoreNodes: { value: THREE.Texture }[] = [];
 
   constructor(lowPower = false, skyRadiance: ((d: never) => never) | null = null) {
     this.skyRadiance = skyRadiance as never;
@@ -122,8 +128,22 @@ export class Ocean {
       const crest = saturate(positionWorld.y.mul(2.5).add(0.45));
       const body = this.deepColor.add(this.scatterColor.mul(back.mul(crest).mul(0.9).add(0.12))).mul(this.sunGain.mul(0.8).add(0.2));
       const foam = a.w.mul(float(1).sub(smoothstep(60, 700, d))).mul(0.5);
+      // lapping foam along the real coastline: the softened sea mask is ~0.5 at the waterline
+      const sr = this.shoreRect;
+      const suv = vec2(wp.x.sub(sr.x).div(sr.z.sub(sr.x)), wp.y.sub(sr.y).div(sr.w.sub(sr.y)));
+      const inside = step(0, suv.x).mul(step(suv.x, 1)).mul(step(0, suv.y)).mul(step(suv.y, 1));
+      const seaNode = texture(this.shoreTex, suv);
+      this.shoreNodes.push(seaNode as never);
+      const sea = seaNode.r;
+      const wobble = mx_noise_float(vec3(wp.mul(0.05), this.time.mul(0.04))).mul(2.5);
+      const lace = mx_noise_float(vec3(wp.mul(vec2(0.5, 0.5)), this.time.mul(0.2))).mul(0.5).add(0.5);
+      // a lace of foam hugging the waterline, plus thin surge lines rolling in and fading
+      const near = smoothstep(0.515, 0.47, sea);
+      const edge = near.mul(smoothstep(0.45, 0.7, lace.add(near.mul(0.3))));
+      const surge = smoothstep(0.86, 0.99, sin(sea.mul(46).sub(this.time.mul(0.7)).add(wobble))).mul(smoothstep(0.68, 0.52, sea)).mul(smoothstep(0.3, 0.7, lace)).mul(0.7);
+      const shoreFoam = edge.mul(0.6).add(surge.mul(0.55)).mul(inside).mul(float(1).sub(smoothstep(400, 2500, d)));
       const col = mix(body, sky, F).add(glitter);
-      return mix(col, vec3(0.75, 0.77, 0.76).mul(this.sunGain.mul(0.7).add(0.3)), foam);
+      return mix(col, vec3(0.78, 0.8, 0.79).mul(this.sunGain.mul(0.7).add(0.3)), saturate(foam.add(shoreFoam.mul(0.85))));
     })();
 
     this.mesh = new THREE.Mesh(g, mat);
@@ -132,6 +152,13 @@ export class Ocean {
     void max;
   }
 
+
+  /** Give the water the coastline of the near tier, so it can foam where it meets the beach. */
+  setShore(mask: THREE.Texture, rect: { x0: number; x1: number; z0: number; z1: number }) {
+    this.shoreTex = mask;
+    for (const n of this.shoreNodes) n.value = mask;
+    this.shoreRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
+  }
 
   /** Ask the worker for the surface at time t (s). Skips if a frame is in flight. */
   update(t: number) {

@@ -9,6 +9,7 @@ import { makeSkyRadiance } from './skyModel';
 import { Pod } from './orcas';
 import { painterly } from './painterly';
 import { ReportAreas } from './areas';
+import { buildBeach, buildTrees, groundAt, imageLum, seaMaskTexture } from './details';
 import { toLocal, curvatureDropM } from '../lib/geo';
 
 export interface VantageManifest {
@@ -131,7 +132,26 @@ export class ShorelineScene {
     const nearRect = localRect(v.lat, v.lon, v.near.bbox, 15);
     this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: farMeta.bbox, grid: farH, seg: low ? [260, 240] : [420, 390], image: farI, hole: midRect, seaDepth: -30 }));
     this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.mid.bbox, grid: midH, seg: low ? [300, 300] : [520, 520], image: midI, hole: nearRect, seaDepth: -12 }));
-    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.near.bbox, grid: nearH, seg: low ? [256, 256] : [420, 420], image: nearI, hole: null, detail: true, seaDepth: -6 }));
+    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.near.bbox, grid: nearH, seg: low ? [256, 256] : [511, 511], image: nearI, hole: null, detail: true, seaDepth: -6 }));
+
+    // step back from the waterline onto the dry beach, so there is foreground to stand in
+    p(0.75, 'Planting the firs');
+    const near = { meta: v.near, grid: nearH, image: nearI };
+    const mid = { meta: v.mid, grid: midH, image: midI };
+    const hd = v.heading * DEG;
+    const back = new THREE.Vector3(-Math.sin(hd), 0, Math.cos(hd));
+    let eye = new THREE.Vector3(0, v.ground, 0);
+    for (let r = 2; r <= 10; r += 1) {
+      const g = groundAt(near, v.lat, v.lon, back.x * r, back.z * r);
+      const lum = imageLum(near, v.lat, v.lon, back.x * r, back.z * r) ?? 0;
+      if (!g || g.sea > 0.01 || g.h > v.ground + 2.5 || lum < 0.3) break;
+      eye = new THREE.Vector3(back.x * r, Math.max(g.h, 0.4), back.z * r);
+    }
+    this.camera.position.set(eye.x, eye.y + EYE, eye.z);
+    this.scene.add(buildTrees(v.lat, v.lon, [near, mid], !!low));
+    this.scene.add(buildBeach(v.lat, v.lon, near, eye, hd));
+    const shore = seaMaskTexture(near);
+    this.ocean.setShore(shore, localRect(v.lat, v.lon, v.near.bbox, 0));
 
     this.scene.add(this.areas.group, this.pod.group);
     await this.pod.load().catch((e) => console.warn('orca model unavailable', e));
@@ -287,6 +307,7 @@ export class ShorelineScene {
     this.pod.update(dt, this.wind);
     this.grain.value = (this.clock * 37.0) % 100;
     this.timeU.value = this.clock;
+    this.ocean.time.value = this.clock;
     this.paint.value += (this.paintTarget - this.paint.value) * (1 - Math.exp(-dt * 3));
     this.render();
     this.onFrame?.();

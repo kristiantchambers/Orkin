@@ -135,7 +135,8 @@ export function buildTier(opts: {
     return c;
   })();
   // the sky environment exists mainly for the water; keep it from flattening the forests
-  mat.aoNode = float(0.32);
+  // near the viewer the beach often sits in the bluff's shade; let the sky fill it a little more
+  mat.aoNode = opts.detail ? mix(float(0.75), float(0.32), smoothstep(30, 400, length(positionWorld.xz.sub(cameraPosition.xz)))) : float(0.32);
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   return mesh;
