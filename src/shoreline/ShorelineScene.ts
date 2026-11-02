@@ -11,6 +11,7 @@ import { painterly } from './painterly';
 import { ReportAreas } from './areas';
 import { buildBeach, buildTrees, groundAt, imageLum, seaMaskTexture } from './details';
 import { toLocal, curvatureDropM } from '../lib/geo';
+import { weatherAt, type Weather } from '../lib/weather';
 
 export interface VantageManifest {
   id: string;
@@ -99,12 +100,12 @@ export class ShorelineScene {
 
     // sky & light
     this.sky = new SkyRig(v.lat, v.lon);
-    this.scene.add(this.sky.sky, this.sky.stars, this.sky.moon, this.sky.sun, this.sky.moonLight, this.sky.hemi);
+    this.scene.add(this.sky.sky, this.sky.stars, this.sky.moon, this.sky.mistDome, this.sky.sun, this.sky.moonLight, this.sky.hemi);
     this.scene.fogNode = this.sky.fogNode();
 
     // ocean
     p(0.15, 'Raising the sea');
-    this.ocean = new Ocean(this.opts.lowPower, makeSkyRadiance(this.sky.sky) as never);
+    this.ocean = new Ocean(this.opts.lowPower, makeSkyRadiance(this.sky.sky) as never, this.sky);
     this.scene.add(this.ocean.mesh);
 
     // terrain tiers
@@ -130,9 +131,9 @@ export class ShorelineScene {
     const low = this.opts.lowPower;
     const midRect = localRect(v.lat, v.lon, v.mid.bbox, 60);
     const nearRect = localRect(v.lat, v.lon, v.near.bbox, 15);
-    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: farMeta.bbox, grid: farH, seg: low ? [260, 240] : [420, 390], image: farI, hole: midRect, seaDepth: -30 }));
-    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.mid.bbox, grid: midH, seg: low ? [300, 300] : [520, 520], image: midI, hole: nearRect, seaDepth: -12 }));
-    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.near.bbox, grid: nearH, seg: low ? [256, 256] : [511, 511], image: nearI, hole: null, detail: true, seaDepth: -6 }));
+    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: farMeta.bbox, grid: farH, seg: low ? [260, 240] : [420, 390], image: farI, hole: midRect, seaDepth: -30, shade: (xz) => this.sky.cloudShadow(xz) }));
+    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.mid.bbox, grid: midH, seg: low ? [300, 300] : [520, 520], image: midI, hole: nearRect, seaDepth: -12, shade: (xz) => this.sky.cloudShadow(xz) }));
+    this.scene.add(buildTier({ vlat: v.lat, vlon: v.lon, bbox: v.near.bbox, grid: nearH, seg: low ? [256, 256] : [511, 511], image: nearI, hole: null, detail: true, seaDepth: -6, shade: (xz) => this.sky.cloudShadow(xz) }));
 
     // step back from the waterline onto the dry beach, so there is foreground to stand in
     p(0.75, 'Planting the firs');
@@ -188,8 +189,12 @@ export class ShorelineScene {
     p(1, 'Ready');
   }
 
+  weather: Weather = weatherAt(0);
+
   setTime(ms: number) {
     this.sky.setTime(ms);
+    this.weather = weatherAt(ms);
+    this.sky.setWeather(this.weather);
     this.nightU.value = 1 - this.sky.daylight;
     // the glitter path follows whichever light is up: the sun by day, the moon by night
     const moonLit = this.sky.sunAlt < -2 && this.sky.moonLight.intensity > 0.01;
@@ -308,6 +313,7 @@ export class ShorelineScene {
     this.grain.value = (this.clock * 37.0) % 100;
     this.timeU.value = this.clock;
     this.ocean.time.value = this.clock;
+    this.sky.wxTime.value = this.clock;
     this.paint.value += (this.paintTarget - this.paint.value) * (1 - Math.exp(-dt * 3));
     this.render();
     this.onFrame?.();

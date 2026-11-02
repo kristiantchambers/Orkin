@@ -30,7 +30,7 @@ export class Ocean {
   private shoreTex: THREE.Texture = Object.assign(new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1), { needsUpdate: true });
   private shoreNodes: { value: THREE.Texture }[] = [];
 
-  constructor(lowPower = false, skyRadiance: ((d: never) => never) | null = null) {
+  constructor(lowPower = false, skyRadiance: ((d: never) => never) | null = null, wx: { cover: { value: number }; cloudShadow: (xz: never) => unknown } | null = null) {
     this.skyRadiance = skyRadiance as never;
     const N = this.N;
     const mk = () => {
@@ -118,15 +118,19 @@ export class Ocean {
       R.y.assign(max(R.y, float(0.002)));
       const cosT = saturate(dot(n, V));
       const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosT), 5)));
-      const sky = (this.skyRadiance ? this.skyRadiance(R) : vec3(0.3, 0.4, 0.5)).mul(this.envGain);
+      const skyClear = (this.skyRadiance ? this.skyRadiance(R) : vec3(0.3, 0.4, 0.5)).mul(this.envGain);
+      // under cloud the water reflects grey, not blue
+      const cover = wx ? (wx.cover as never as ReturnType<typeof float>) : float(0);
+      const sky = mix(skyClear, vec3(dot(skyClear, vec3(0.3, 0.5, 0.2))).mul(vec3(0.97, 1.0, 1.02)), smoothstep(0.3, 1, cover).mul(0.85));
+      const shade = wx ? (wx.cloudShadow(wp as never) as ReturnType<typeof float>) : float(1);
       // sun glitter: a sharp lobe plus a broad sheen, roughened with distance
       const rs = saturate(dot(R, this.sunDir));
       const sharp = mix(float(2400), float(260), flat);
-      const glitter = this.sunColor.mul(pow(rs, sharp).mul(mix(float(60), float(9), flat)).add(pow(rs, float(40)).mul(0.18))).mul(this.sunGain);
+      const glitter = shade.mul(shade).mul(this.sunColor).mul(pow(rs, sharp).mul(mix(float(60), float(9), flat)).add(pow(rs, float(40)).mul(0.18))).mul(this.sunGain);
       // light scattered through backlit crests
       const back = pow(saturate(dot(V.negate(), this.sunDir.mul(vec3(1, 0.15, 1)).normalize())), 4);
       const crest = saturate(positionWorld.y.mul(2.5).add(0.45));
-      const body = this.deepColor.add(this.scatterColor.mul(back.mul(crest).mul(0.9).add(0.12))).mul(this.sunGain.mul(0.8).add(0.2));
+      const body = this.deepColor.add(this.scatterColor.mul(back.mul(crest).mul(0.9).add(0.12))).mul(this.sunGain.mul(0.8).add(0.2)).mul(shade.mul(0.4).add(0.6));
       const foam = a.w.mul(float(1).sub(smoothstep(60, 700, d))).mul(0.5);
       // lapping foam along the real coastline: the softened sea mask is ~0.5 at the waterline
       const sr = this.shoreRect;

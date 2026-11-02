@@ -72,6 +72,8 @@ export function buildTier(opts: {
   hole: LocalRect | null;
   detail?: boolean;
   seaDepth?: number;
+  /** multiplier for cloud shadows, from world xz */
+  shade?: (xz: never) => unknown;
 }) {
   const { vlat, vlon, bbox, grid, seg, image, hole } = opts;
   const [sx, sz] = seg;
@@ -132,6 +134,7 @@ export function buildTier(opts: {
       const near = float(1).sub(smoothstep(8, 140, d));
       c = c.mul(mix(float(1), nz.mul(0.55).add(0.7), near));
     }
+    if (opts.shade) c = c.mul(opts.shade(positionWorld.xz as never) as never);
     return c;
   })();
   // the sky environment exists mainly for the water; keep it from flattening the forests
