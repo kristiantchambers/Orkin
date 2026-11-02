@@ -891,8 +891,10 @@ void main() {
     float steps = 9.0;
     float q = L * steps;
     float fq = fract(q);
-    float Lq = (floor(q) + smoothstep(0.42, 0.58, fq)) / steps;
-    c = mix(c, c * (Lq / max(L, 1e-4)), uPoster);
+    float Lq = (floor(q) + smoothstep(0.3, 0.7, fq)) / steps;
+    // land only (water and mist stay smooth: stepped water reads as seams)
+    float where = b >= 0 ? (1.0 - mistAt(az, 0.0, 3000.0)) : 0.0;
+    c = mix(c, c * (Lq / max(L, 1e-4)), uPoster * where);
   }
   // paper: grain, fibres, the faintest warm ground
   float grain = hash12(px + fract(uTime * 0.0) * 100.0);
