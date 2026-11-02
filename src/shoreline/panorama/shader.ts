@@ -255,15 +255,18 @@ float billow(vec2 p) {
 }
 float cloudN(vec2 q) {
   // big masses from low-frequency noise; billows only scallop their edges (no holes)
-  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.7) - 0.5) * 0.045;
+  return fbm3(q * 0.28 + 3.0) + (billow(q * 0.9) - 0.5) * 0.09;
 }
 vec4 clouds(vec3 d, float h, bool soft) {
   if (d.y < 0.003) return vec4(0.0);
   vec2 p = d.xz / (d.y + 0.11);
   vec2 drift = vec2(uTime * 0.003, uTime * 0.001);
-  vec2 q = p * vec2(0.55, 1.7) + drift;
+  // stretch across the line of sight (relative to where you look), so decks lie in layers
+  float cyw = cos(radians(uYaw)), syw = sin(radians(uYaw));
+  vec2 pr = vec2(p.x * cyw - p.y * syw, p.x * syw + p.y * cyw);
+  vec2 q = pr * vec2(1.25, 3.2) + drift;
   float n = cloudN(q);
-  float thr = mix(0.6, 0.36, uCover);
+  float thr = mix(0.64, 0.38, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
   float c = smoothstep(thr, thr + 0.004 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
@@ -276,7 +279,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 1.6 - facing * 0.22 * lowSun, 0.0, 1.0);
   // toward the sun the lit rims are thin; widen the tone steps so they read as glow, not scribble
   float towardSun = pow(max(0.0, dot(d, SUND)), 3.0);
-  float w = (soft ? 0.12 : 0.012) + towardSun * 0.08;
+  float w = (soft ? 0.12 : 0.012) + towardSun * 0.03;
   // two flat tones: the body, and a lit cap where the cloud thins toward the light
   float t1 = 1.0, t2 = smoothstep(0.58 - w, 0.58 + w, L);
   vec3 body = mix(uCloudDark, uCloudLit, 0.55);
