@@ -161,16 +161,23 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     if (b <= 1) {
       // the nearest ground is coarse in the DEM (posts, walls, cell edges): average it into soft
       // banks, and where it ends ramp it down over a degree or so instead of stopping in a cliff
-      L s[5];
-      float offs[5] = float[5](0.0, -0.6, 0.6, -1.2, 1.2);
+      L s[9];
       int base = -1;
-      for (int k = 0; k < 5; k++) { s[k] = layer(b, az + offs[k]); if (base < 0 && s[k].has) base = k; }
+      for (int k = 0; k < 9; k++) {
+        float o = float(k == 0 ? 0 : (k % 2 == 1 ? -(k + 1) / 2 : k / 2)) * 0.3;
+        s[k] = layer(b, az + o);
+        if (base < 0 && s[k].has) base = k;
+      }
       if (base < 0) continue;
       L B = s[base];
-      float sum = 0.0;
-      for (int k = 0; k < 5; k++) sum += s[k].has ? s[k].top : max(B.top - 6.0, waterEl(B.dmin));
+      float sum = 0.0, wsum = 0.0;
+      for (int k = 0; k < 9; k++) {
+        float w = 1.0 - float((k + 1) / 2) * 0.2;   // triangular weights
+        sum += w * (s[k].has ? s[k].top : max(B.top - 6.0, waterEl(B.dmin)));
+        wsum += w;
+      }
       x = B;
-      x.top = sum / 5.0;
+      x.top = sum / wsum;
     } else if (!x.has) continue;
     float dm = max(x.dmin, minD);
     // past the sea horizon the waterline is hidden by the curve of the Earth
@@ -215,7 +222,7 @@ vec3 hazeCol(float az, float el) {
 float mistAt(float az, float hAbove, float d) {
   if (uMist < 0.01) return 0.0;
   float patchy = 0.45 + 0.9 * fbm3(vec2(mod(az, 360.0) / 7.0, 2.0) + vec2(uTime * 0.003, 0.0));
-  float H = 14.0 + 34.0 * patchy;
+  float H = 26.0 + 70.0 * patchy;
   float dens = uMist * exp(-max(hAbove, 0.0) / H) * smoothstep(120.0, 2600.0, d) * (0.5 + 0.6 * patchy);
   return clamp(dens * 1.25, 0.0, 0.97);
 }
@@ -327,7 +334,7 @@ vec3 sky(float az, float el, bool reflected) {
   // mist and haze sit low on the horizon
   float hazeBand = exp(-max(el, 0.0) / 2.2) * uHaze * 0.25;
   c = mix(c, hazeCol(az, el) * 1.04, clamp(hazeBand, 0.0, 0.9));
-  c = mix(c, mistCol(az), mistAt(az, radians(max(el, 0.0)) * 3200.0, 3200.0));
+  c = mix(c, mistCol(az), mistAt(az, radians(max(el, 0.0)) * 2200.0, 3200.0));
   return c;
 }
 
@@ -365,7 +372,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
     float n = vnoise(vec2(xm / 7.0, yW / 5.0)) * 0.55 + vnoise(vec2(xm / 26.0, yW / 18.0)) * 0.45;
     float streak = vnoise(vec2(xm / 3.0, yW / 22.0));
-    dab = mix(0.5, 0.5 + (n - 0.5) * 0.45 + (streak - 0.5) * 0.12, fk);
+    dab = mix(0.5, 0.5 + (n - 0.5) * 0.45 + (streak - 0.5) * 0.04, fk);
   } else if (fk > 0.05 && mppD < 1.2) {
     // layered rows of firs down the face; lower rows are nearer and stand in front.
     // One reference distance per band keeps the texture continuous across bearings.
@@ -432,7 +439,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   // brighter tops, deeper feet
   base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
   // aerial perspective
-  float k = (0.55 + uHaze * 1.3 + uCover * 0.3) / 26000.0;
+  float k = (0.55 + uHaze * 1.3 + uCover * 0.3 + uMist * 2.5) / 26000.0;
   float f = 1.0 - exp(-d * k);
   f = mix(f, 1.0, 0.0);
   vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, 0.96));
@@ -472,7 +479,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
 vec3 beachCol(float az, float el, vec3 c, float bot, float top_) {
   if (el >= -0.3) return c;
   float gd = uEye / tan(radians(-el));
-  vec2 gp = vec2(radians(mod(az, 360.0)) * gd, gd);
+  vec2 gp = vec2(sin(radians(az)), cos(radians(az))) * gd;   // world metres: no shear with bearing
   float foot = max(radians(DPP) * gd, gd * gd * radians(DPP) / uEye);
   // gravel: a warm grey wash with darker wet stones toward the water
   // gravel: soft patches of warm and cool stones, stippled; isotropic so it never reads as grain
@@ -564,18 +571,21 @@ vec4 orcas(float az, float el, bool mirror) {
     }
     if (!mirror) {
       // white water where the body breaks the surface
-      float wash = smoothstep(Lh * 1.1, Lh * 0.6, abs(x * dir + 0.1 * Lh)) * smoothstep(0.35 * size, 0.0, abs(y)) * emerge;
-      wash *= step(0.55, vnoise(vec2(x * 2.2, y * 6.0 + uTime * 2.0)));
-      if (whale == 0.0 && acc.a == 0.0 && wash > 0.0) { acc = vec4(vec3(0.92, 0.93, 0.9) * mix(0.5, 1.0, uDay), wash * 0.85); }
+      // a lip of white water along the body and a short wake behind it, seen just above the surface
+      float along = x * dir;
+      float lip = smoothstep(Lh * 1.15, Lh * 0.7, abs(along + 0.05 * Lh)) * smoothstep(0.45 * size, 0.0, abs(y + 0.08)) * emerge;
+      float wake = smoothstep(-Lh * 3.0, -Lh, along) * smoothstep(-Lh * 0.6, -Lh * 1.1, along) * smoothstep(0.28 * size, 0.0, abs(y + 0.05)) * 0.8;
+      float wash = max(lip, wake * (0.4 + 0.6 * emerge)) * smoothstep(0.35, 0.65, vnoise(vec2(x * 1.6, y * 5.0 + uTime * 1.5)));
+      if (whale == 0.0 && acc.a == 0.0 && wash > 0.02) { acc = vec4(vec3(0.94, 0.95, 0.93) * mix(0.55, 1.0, uDay), clamp(wash, 0.0, 0.95)); }
       // blow: a soft column that rises, leans with the breeze and fades
       if (o.w > 0.0) {
         float hb = 3.6 * size * (0.4 + 0.6 * (1.0 - o.w));
         float bx0 = x * dir - Lh * 0.55 - y * 0.12;
         float by = y / max(hb, 1e-3);
         float bw = 0.35 * size + by * 0.9 * size;
-        float puff = smoothstep(1.0, 0.25, length(vec2(bx0 / bw, (by - 0.6) * 1.5))) * step(0.0, by) * o.w;
-        puff *= 0.7 + 0.3 * vnoise(vec2(x, y) * 3.0 + uTime);
-        vec3 bc = mix(uCloudLit, vec3(0.97), 0.5) * mix(0.5, 1.0, uDay);
+        float puff = smoothstep(1.0, 0.45, length(vec2(bx0 / bw, (by - 0.6) * 1.5))) * step(0.0, by) * o.w;
+        puff *= smoothstep(0.25, 0.6, 0.55 + 0.45 * vnoise(vec2(x, y) * 4.0 + uTime));
+        vec3 bc = mix(vec3(0.98, 0.98, 0.96), uCloudLit, 0.25) * mix(0.6, 1.0, uDay);
         acc.rgb = acc.a > 0.0 ? mix(acc.rgb, bc, puff * (1.0 - acc.a)) : bc;
         acc.a = max(acc.a, puff * 0.8);
       }
@@ -665,12 +675,13 @@ vec3 water(float az, float el, out float dist) {
   float row = log(d) * 26.0;
   float stroke = vnoise(vec2(wp.x / (6.0 + d * 0.35), row * 0.45));
   stroke = smoothstep(0.25, 0.75, stroke);
-  stroke = mix(stroke, 0.5, smoothstep(0.6, 2.5, radians(DPP) * 26.0 * d / max(tan(radians(-el)), 1e-4) / d));
+  // fade the strokes where a pixel row spans more than a fraction of a stroke row (no scanlines)
+  stroke = mix(stroke, 0.5, smoothstep(0.15, 0.45, 26.0 * foot / d));
   vec3 refl = sky(azr, max(elr, 0.05), true);
   // land mirrored in the water beyond this point
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
   L l; float bot, top;
-  float spread = 0.06 + rough * 0.18 + DPP * 1.2;
+  float spread = 0.06 + rough * 0.18 + DPP * 1.2 + abs(degrees(slope.y)) * 1.6;
   int b = hitLand(azr, elr, d, l, bot, top);
   float er = elr;
   L l2; float bot2, top2;
@@ -678,7 +689,7 @@ vec3 water(float az, float el, out float dist) {
   if (b < 0 && bLo >= 0) { b = bLo; l = l2; bot = bot2; top = top2; er = elr - spread; }
   int bHi = hitLand(azr, elr + spread, d, l2, bot2, top2);
   if (b < 0 && bHi >= 0) { b = bHi; l = l2; bot = bot2; top = top2; er = elr + spread; }
-  float cover = (float(b >= 0 && er == elr) + float(bLo >= 0) + float(bHi >= 0)) / 3.0;
+  float cover = b >= 0 ? smoothstep(-spread, spread, top - elr) * smoothstep(-spread, spread, elr - bot) : 0.0;
   float landRefl = 0.0;
   if (b >= 0) {
     LSTRETCH = 7.0;
@@ -710,7 +721,7 @@ vec3 water(float az, float el, out float dist) {
     float w = 1.2 + 9.0 * smoothstep(40.0, 3.0, lightAlt);
     float path = exp(-pow(angDist(az, lightAz) / (w * (0.5 + 0.5 * smoothstep(0.0, 25.0, -el + 2.0))), 2.0));
     path *= exp(-pow((-el - lightAlt) / max(lightAlt * 0.9 + 4.0, 3.0), 2.0) * 0.5);
-    float sparkle = smoothstep(0.62, 0.95, vnoise(vec2(W.x / max(0.6, foot * 0.2), W.y / max(0.4, foot * 0.3)) + t * vec2(0.7, -1.1)));
+    float sparkle = smoothstep(0.62, 0.95, vnoise(vec2(W.x / max(0.6, foot * 0.2), W.y / max(0.4, foot * 1.2)) + t * vec2(0.7, -1.1)));
     float g = (spec + path * (0.25 + 1.6 * sparkle)) * strength;
     c += lcol * g * (0.6 + 0.4 * rough);
   }
@@ -755,7 +766,11 @@ void main() {
     c = landCol(b, l, az, el, bot, top);
     EDGEK = 1.0;
     // the ground you stand on is beach, whatever the imagery says about the trees above it
-    if (b <= 1 && (l.forest < 0.4 || el < -1.0)) c = beachCol(az, el, c, bot, top);
+    if (b <= 1) {
+      float edgeN = -1.6 + 1.4 * vnoise(vec2(mod(az, 360.0) * 0.9, 3.0)) + 0.5 * vnoise(vec2(mod(az, 360.0) * 4.0, 7.0));
+      float k = l.forest < 0.4 ? 1.0 : smoothstep(edgeN + DPP * 2.0, edgeN - DPP * 2.0, el);
+      if (k > 0.0) c = mix(c, beachCol(az, el, c, bot, top), k);
+    }
   } else if (el < horizon) {
     c = water(az, el, dist);
     // wash lapping where the water meets each near shore

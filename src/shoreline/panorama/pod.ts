@@ -54,7 +54,8 @@ export class OrcaPod {
   update(dt: number) {
     if (!this.visible) return;
     this.t += dt;
-    this.drift += dt * 1.6; // metres per second along the direction of travel, slowed for viewing
+    // ease a few metres back and forth along the direction of travel, so the pod stays in frame
+    this.drift = Math.sin(this.t / 22) * 9;
   }
 
   /** Per-whale shader uniforms: (az, dist, emerge, blow) and (heading rel. view, size, tall fin, 0). */

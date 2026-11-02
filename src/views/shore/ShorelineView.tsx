@@ -133,12 +133,15 @@ export function ShorelineView() {
       const r = selected.report;
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
       s.showPod(r.latitude, r.longitude, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      // frame roughly 40 m of water around the pod, the whales just below centre
-      const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(40 / 2 / selected.distance) * 180) / Math.PI));
+      // frame the whole pod (they spread ~11 m apart across the view) with water around it
+      const n = Math.max(1, Math.min(5, r.animalCount?.max ?? 3));
+      const span = (n - 1) * 11 + 34;
+      const hfov = Math.max(0.6, Math.min(14, (2 * Math.atan(span / 2 / selected.distance) * 180) / Math.PI / (mobile ? 1 : 0.8)));
       const waterEl = (Math.atan2(-2.7 - (selected.distance * selected.distance) / (2 * 7_323_000), selected.distance) * 180) / Math.PI;
       // on wide screens the story sheet covers the right; keep the pod in the open part of the view
       const shift = !mobile ? hfov * 0.16 : 0;
-      s.look(selected.bearing + shift, hfov, waterEl + hfov * 0.12);
+      // the pod sits a little below centre, with the far shore and some sky above it
+      s.look(selected.bearing + shift, hfov, waterEl + hfov * 0.1);
     } else {
       s.hidePod();
       if (s.hfov < 30) s.look(s.heading, s.defaultFov(), 1.5);
@@ -181,9 +184,9 @@ export function ShorelineView() {
     const rows: { x: number }[][] = [];
     for (const it of placed) {
       let row = 0;
-      while (rows[row]?.some((o) => Math.abs(o.x - it.x) < 96)) row++;
+      while (rows[row]?.some((o) => Math.abs(o.x - it.x) < 118)) row++;
       (rows[row] ??= []).push({ x: it.x });
-      it.el.style.setProperty('--lift', `${row * 34}px`);
+      it.el.style.setProperty('--lift', `${row * 40}px`);
       // keep labels inside the frame near its edges (the stem stays on the report)
       const w = root.clientWidth;
       it.el.style.setProperty('--nudge', `${Math.max(64 - it.x, Math.min(0, w - 64 - it.x))}px`);

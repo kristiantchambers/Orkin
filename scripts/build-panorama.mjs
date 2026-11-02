@@ -168,7 +168,7 @@ function bake(v) {
       if (len < minRun) {
         for (let j = 0; j < len; j++) out[(b * N + ((a + j) % N)) * 4] = 0;
       } else {
-        const K = Math.min(Math.floor(len / 3), b <= 2 ? 12 : 16);
+        const K = Math.min(Math.floor(len / 2.5), b <= 2 ? 40 : 48);
         for (let j = 0; j < K; j++) {
           const t = (j + 1) / (K + 1);
           const e = t * t * (3 - 2 * t);
@@ -182,6 +182,25 @@ function bake(v) {
         }
       }
       k += len;
+    }
+  }
+  // smooth each band's distances along azimuth (log space, within land): a jump in ridge
+  // distance between neighbouring samples is a jump in haze, which reads as a pillar
+  for (let b = 0; b < B; b++) {
+    for (const ch of [1, 2]) {
+      const src = new Float32Array(N);
+      for (let a = 0; a < N; a++) src[a] = out[(b * N + a) * 4 + ch];
+      for (let a = 0; a < N; a++) {
+        const o = (b * N + a) * 4;
+        if (!out[o]) continue;
+        let sum = 0, n = 0;
+        for (let k = -10; k <= 10; k++) {
+          const j = (a + k + N) % N;
+          if (!out[(b * N + j) * 4]) continue;
+          sum += src[j]; n++;
+        }
+        out[o + ch] = Math.round(sum / n);
+      }
     }
   }
   // near bands: soften single-sample spikes and notches (piers, posts, DEM cell edges)
