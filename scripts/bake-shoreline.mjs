@@ -45,10 +45,38 @@ async function demGrid([w, s, e, n], W, H) {
       const tiff = await cog(lat + 1, lon);
       if (!tiff) { console.warn('  no DEM tile', lat + 1, lon); continue; }
       const [r] = await tiff.readRasters({ bbox: sub, width: x1 - x0, height: y1 - y0, resampleMethod: 'bilinear', fillValue: NaN });
-      for (let y = 0; y < y1 - y0; y++) for (let x = 0; x < x1 - x0; x++) out[(y0 + y) * W + x0 + x] = r[y * (x1 - x0) + x];
+      for (let y = 0; y < y1 - y0; y++) for (let x = 0; x < x1 - x0; x++) {
+        const v = r[y * (x1 - x0) + x];
+        out[(y0 + y) * W + x0 + x] = v < -500 ? NaN : v; // nodata outside US coverage
+      }
     }
   }
   return out;
+}
+
+// Terrarium (AWS Terrain Tiles, global; SRTM/CDEM and others) fills cells 3DEP doesn't cover.
+const terrCache = new Map();
+async function terrTile(z, x, y) {
+  const k = `${z}/${x}/${y}`;
+  if (!terrCache.has(k)) terrCache.set(k, fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`).then(async (r) => (r.ok ? PNG.sync.read(Buffer.from(await r.arrayBuffer())) : null)).catch(() => null));
+  return terrCache.get(k);
+}
+async function fillFromTerrarium([w, s, e, n], h, W, H) {
+  let missing = 0;
+  for (const v of h) if (!Number.isFinite(v)) missing++;
+  if (!missing) return 0;
+  const z = 11;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const idx = j * W + i;
+    if (Number.isFinite(h[idx])) continue;
+    const lon = w + ((i + 0.5) / W) * (e - w), lat = n - ((j + 0.5) / H) * (n - s);
+    const px = lon2t(lon, z) * 256, py = lat2t(lat, z) * 256;
+    const t = await terrTile(z, Math.floor(px / 256), Math.floor(py / 256));
+    if (!t) continue;
+    const o = ((Math.floor(py) % 256) * 256 + (Math.floor(px) % 256)) * 4;
+    h[idx] = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
+  }
+  return missing;
 }
 
 // ── imagery (Web Mercator tiles → lon/lat grid) ───────────────────
@@ -70,11 +98,13 @@ async function fetchTile(z, x, y, tries = 3) {
   }
 }
 
-async function imageryGrid([w, s, e, n], W, H, z) {
+async function imageryGrid([w, s, e, n], W, H, z, tint) {
   const tx0 = Math.floor(lon2t(w, z)), tx1 = Math.floor(lon2t(e, z));
   const ty0 = Math.floor(lat2t(n, z)), ty1 = Math.floor(lat2t(s, z));
   const MW = (tx1 - tx0 + 1) * 256, MH = (ty1 - ty0 + 1) * 256;
   const mosaic = new Uint8Array(MW * MH * 3).fill(18);
+  const have = new Uint8Array((tx1 - tx0 + 1) * (ty1 - ty0 + 1));
+  const valid = new Uint8Array(MW * MH);
   const jobs = [];
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) jobs.push([tx, ty]);
   let done = 0;
@@ -88,9 +118,13 @@ async function imageryGrid([w, s, e, n], W, H, z) {
       let bright = 0;
       for (let k = 0; k < t.data.length; k += ch * 97) if (t.data[k] > 245 && t.data[k + 1] > 245 && t.data[k + 2] > 245) bright++;
       if (bright > (t.data.length / (ch * 97)) * 0.9) continue; // "no data" placeholder tile
+      const partial = bright > (t.data.length / (ch * 97)) * 0.15;
+      have[(ty - ty0) * (tx1 - tx0 + 1) + (tx - tx0)] = 1;
       for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
         const si = (y * t.width + x) * ch, di = (((ty - ty0) * 256 + y) * MW + (tx - tx0) * 256 + x) * 3;
         mosaic[di] = t.data[si]; mosaic[di + 1] = t.data[si + 1]; mosaic[di + 2] = t.data[si + 2];
+        const white = t.data[si] > 246 && t.data[si + 1] > 246 && t.data[si + 2] > 246;
+        valid[di / 3] = partial && white ? 0 : 1;
       }
     }
   };
@@ -105,6 +139,12 @@ async function imageryGrid([w, s, e, n], W, H, z) {
       const lon = w + ((i + 0.5) / W) * (e - w);
       const px = (lon2t(lon, z) - tx0) * 256 - 0.5;
       const x0 = Math.max(0, Math.min(MW - 2, Math.floor(px))), y0 = Math.max(0, Math.min(MH - 2, Math.floor(py)));
+      if (tint && (!have[Math.floor(y0 / 256) * (tx1 - tx0 + 1) + Math.floor(x0 / 256)] || !valid[y0 * MW + x0])) {
+        // no public-domain imagery here (outside the US): neutral land / water tones from elevation
+        const [r, g, b] = tint(lon, lat);
+        out[(j * W + i) * 4] = r; out[(j * W + i) * 4 + 1] = g; out[(j * W + i) * 4 + 2] = b; out[(j * W + i) * 4 + 3] = 255;
+        continue;
+      }
       const fx = px - x0, fy = py - y0;
       for (let c = 0; c < 3; c++) {
         const a = mosaic[(y0 * MW + x0) * 3 + c], b = mosaic[(y0 * MW + x0 + 1) * 3 + c];
@@ -196,30 +236,47 @@ function boxAround(lat, lon, sizeKm, [ox, oy], aspect = 1) {
   return [cLon - hw, cLat - hh, cLon + hw, cLat + hh];
 }
 
+function tintFrom(bbox, h, sea, W, H) {
+  return (lon, lat) => {
+    const i = Math.min(W - 1, Math.max(0, Math.floor(((lon - bbox[0]) / (bbox[2] - bbox[0])) * W)));
+    const j = Math.min(H - 1, Math.max(0, Math.floor(((bbox[3] - lat) / (bbox[3] - bbox[1])) * H)));
+    if (sea[j * W + i]) return [22, 44, 56];
+    const v = h[j * W + i];
+    if (v > 1700) return [196, 200, 204];
+    const k = Math.min(1, v / 1400);
+    return [Math.round(44 + 40 * k), Math.round(58 + 26 * k), Math.round(40 + 30 * k)];
+  };
+}
+
 async function bakeTier(prefix, bbox, demN, imgN, zoom) {
   console.log(`· ${prefix} ${bbox.map((v) => v.toFixed(4)).join(', ')}`);
   const h = await demGrid(bbox, demN, demN);
+  const filled = await fillFromTerrarium(bbox, h, demN, demN);
+  if (filled) console.log(`  filled ${filled} cells from Terrarium`);
   const sea = seaMask(bbox, h, demN, demN);
   for (let i = 0; i < h.length; i++) if (!Number.isFinite(h[i])) h[i] = sea[i] ? -0.5 : 0.3;
   const meta = writeHeight(`${prefix}-height.png`, h, demN, demN, sea);
-  const img = await imageryGrid(bbox, imgN, imgN, zoom);
+  const img = await imageryGrid(bbox, imgN, imgN, zoom, tintFrom(bbox, h, sea, demN, demN));
   writeJpeg(`${prefix}-image.jpg`, img, imgN, imgN, 84);
   return { bbox, size: demN, image: imgN, ...meta, heights: h, sea };
 }
 
-/** Move the vantage onto real beach: nearest dry cell (0.6–5 m) with sea to the north. */
+/** Move the vantage onto real beach: nearest dry cell (0.6–6 m) with sea in the facing direction. */
 function snapToBeach(t, v) {
+  const hx = Math.round(Math.sin((v.heading * Math.PI) / 180) * 2), hy = -Math.round(Math.cos((v.heading * Math.PI) / 180) * 2);
   const [w, s, e, n] = t.bbox, N = t.size;
   let best = null;
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
     const hv = t.heights[y * N + x];
-    if (!(hv > 0.6 && hv < 5)) continue;
+    if (!(hv > 0.6 && hv < 6)) continue;
     if (t.sea[y * N + x]) continue;
-    const seaAhead = t.sea[(y - 1) * N + x] || t.sea[(y - 2) * N + x];
+    const ax = Math.max(0, Math.min(N - 1, x + hx)), ay = Math.max(0, Math.min(N - 1, y + hy));
+    const bx = Math.max(0, Math.min(N - 1, x + Math.sign(hx))), by = Math.max(0, Math.min(N - 1, y + Math.sign(hy)));
+    const seaAhead = t.sea[ay * N + ax] || t.sea[by * N + bx];
     if (!seaAhead) continue;
     const lat = n - ((y + 0.5) / N) * (n - s), lon = w + ((x + 0.5) / N) * (e - w);
     const d = Math.hypot((lat - v.lat) * KM_LAT, (lon - v.lon) * kmLon(v.lat));
-    if (d < 0.25 && (!best || d < best.d)) best = { d, lat, lon, ground: hv };
+    if (d < 0.35 && (!best || d < best.d)) best = { d, lat, lon, ground: hv };
   }
   return best;
 }
@@ -246,9 +303,11 @@ for (const id of farNeeded) {
   const f = cfg.far[id];
   console.log(`\nfar: ${id}`);
   const h = await demGrid(f.bbox, f.dem[0], f.dem[1]);
+  const filled = await fillFromTerrarium(f.bbox, h, f.dem[0], f.dem[1]);
+  if (filled) console.log(`  filled ${filled} cells from Terrarium`);
   const sea = seaMask(f.bbox, h, f.dem[0], f.dem[1]);
   const meta = writeHeight(`far-${id}-height.png`, h, f.dem[0], f.dem[1], sea);
-  const img = await imageryGrid(f.bbox, f.image[0], f.image[1], f.zoom);
+  const img = await imageryGrid(f.bbox, f.image[0], f.image[1], f.zoom, tintFrom(f.bbox, h, sea, f.dem[0], f.dem[1]));
   writeJpeg(`far-${id}-image.jpg`, img, f.image[0], f.image[1], 82);
   manifest.far[id] = { bbox: f.bbox, width: f.dem[0], height: f.dem[1], ...meta };
 }

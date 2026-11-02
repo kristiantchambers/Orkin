@@ -27,7 +27,7 @@ export function ShorelineView() {
   const pinsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ShorelineScene | null>(null);
   const [manifest, setManifest] = useState<ShoreManifest | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(hasWebGL() ? 'loading' : 'failed');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() => (hasWebGL() ? 'loading' : 'failed'));
   const [progress, setProgress] = useState({ f: 0, label: 'Walking down to the water' });
   const [heading, setHeading] = useState(8);
   const [hfov, setHfov] = useState(80);
@@ -132,7 +132,7 @@ export function ShorelineView() {
       const at = s.toWorld(r.latitude, r.longitude);
       const heading = DIRECTION_DEG[r.direction] ?? (r.direction === 'milling' ? 300 : 0);
       s.pod.show(at, heading, Math.max(1, Math.min(5, r.animalCount?.max ?? 3)));
-      const fov = Math.max(2.2, Math.min(18, (2 * Math.atan(170 / 2 / selected.distance) * 180) / Math.PI / (s.camera.aspect > 1 ? s.camera.aspect : 1)));
+      const fov = Math.max(1.6, Math.min(16, (2 * Math.atan(95 / 2 / selected.distance) * 180) / Math.PI / (s.camera.aspect > 1 ? s.camera.aspect : 1)));
       s.look(selected.bearing, fov, -0.25);
     } else {
       s.pod.hide();

@@ -136,7 +136,7 @@ export class ShorelineScene {
     this.pipeline.outputColorTransform = false;
     const scenePass = pass(this.scene, this.camera);
     const hdr = scenePass.getTextureNode('output');
-    const glow = bloom(hdr, 0.22, 0.45, 0.82);
+    const glow = bloom(hdr, 0.12, 0.4, 1.1);
     const graded = renderOutput(hdr.add(glow).mul(this.exposure), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
     const aa = smaa(graded);
     const grain = this.grain;
@@ -224,10 +224,24 @@ export class ShorelineScene {
     return ((((this.yaw / DEG) % 360) + 360) % 360);
   }
 
+  private adapted = 1;
+  /** Eye adaptation: looking toward a low sun, exposure eases down so the glitter path holds detail. */
+  private targetExposure() {
+    if (!this.sky) return 1.45;
+    const f = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
+    const toward = Math.max(0, f.dot(this.sky.sunDir));
+    const lowSun = 1 - Math.min(1, Math.max(0, (this.sky.sunAlt - 2) / 30));
+    const glare = Math.pow(Math.min(1, Math.max(0, (toward - 0.35) / 0.6)), 1.2) * (0.4 + 0.6 * lowSun) * this.sky.daylight;
+    const night = 1 + 1.6 * (1 - this.sky.daylight);
+    return 1.45 * Math.pow(0.16, glare) * night;
+  }
+
   private applyCamera() {
     this.camera.rotation.set(this.pitch, -this.yaw, 0);
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
+    if (!this.running) this.adapted = this.targetExposure();
+    this.exposure.value = this.adapted;
   }
 
   private frame = (now: number) => {
@@ -239,7 +253,7 @@ export class ShorelineScene {
     this.yaw += (this.target.yaw - this.yaw) * k;
     this.pitch += (this.target.pitch - this.pitch) * k;
     this.fov += (this.target.fov - this.fov) * k;
-    // tiny breathing sway, as if hand-held
+    this.adapted += (this.targetExposure() - this.adapted) * (1 - Math.exp(-dt * 1.8));
     this.applyCamera();
     this.fftAcc += dt;
     if (this.fftAcc > 1 / 30) {
