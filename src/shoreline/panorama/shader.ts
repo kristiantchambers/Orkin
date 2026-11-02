@@ -360,14 +360,19 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   return c;
 }
 
-vec3 beachCol(float az, float el, vec3 c, float bot) {
+vec3 beachCol(float az, float el, vec3 c, float bot, float top_) {
   if (el >= -0.3) return c;
   float gd = uEye / tan(radians(-el));
   vec2 gp = vec2(radians(mod(az, 360.0)) * gd, gd);
   float foot = max(radians(DPP) * gd, gd * gd * radians(DPP) / uEye);
   // gravel: a warm grey wash with darker wet stones toward the water
   float wash = fbm3(gp / vec2(3.0, 1.2));
-  vec3 g = uBeach * (0.82 + 0.3 * wash);
+  vec3 g = uBeach * (0.78 + 0.3 * wash);
+  // tide lines of darker gravel and weed, following the shore
+  float tide = smoothstep(0.6, 0.85, fbm3(vec2(gp.x / 9.0, gp.y / 2.2)));
+  g *= 1.0 - 0.1 * tide;
+  // gravel stipple even where single stones are too small to draw
+  g *= 0.9 + 0.2 * hash12(floor(gl_FragCoord.xy / 2.0)) * (0.6 + 0.4 * vnoise(gl_FragCoord.xy / 9.0));
   // stones, only where a pixel can resolve them (anti-aliased by footprint)
   vec2 q = gp / 0.16;
   vec2 i = floor(q), f = fract(q);
@@ -395,6 +400,9 @@ vec3 beachCol(float az, float el, vec3 c, float bot) {
   }
   float sunUp = smoothstep(-2.0, 6.0, uSun.y);
   g *= mix(0.55, 1.0, uDay) * mix(1.0, 1.15, sunUp * smoothstep(25.0, 3.0, uSun.y));
+  // wet, darker stones in the last stretch before the water (the band's top edge, seen from here)
+  float wet = 1.0 - smoothstep(0.0, max(0.5, DPP * 14.0), top_ - el);
+  g = mix(g, g * vec3(0.62, 0.66, 0.7), wet * 0.8);
   return mix(c, g, 0.9);
 }
 
@@ -628,7 +636,7 @@ void main() {
   float dist = 1e9;
   if (b >= 0) {
     c = landCol(b, l, az, el, bot, top);
-    if (b <= 1 && l.forest < 0.4) c = beachCol(az, el, c, bot);
+    if (b <= 1 && l.forest < 0.4) c = beachCol(az, el, c, bot, top);
   } else if (el < horizon) {
     c = water(az, el, dist);
     // wash lapping where the water meets each near shore
