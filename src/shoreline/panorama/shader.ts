@@ -266,7 +266,7 @@ vec4 clouds(vec3 d, float h, bool soft) {
   vec2 pr = vec2(p.x * cyw - p.y * syw, p.x * syw + p.y * cyw);
   vec2 q = pr * vec2(1.25, 3.2) + drift;
   float n = cloudN(q);
-  float thr = mix(0.64, 0.38, uCover);
+  float thr = mix(0.74, 0.38, uCover);
   float px = radians(DPP) * 4.0 / max(d.y + 0.11, 0.05);
   float c = smoothstep(thr, thr + 0.004 + px * 0.6 + (soft ? 0.05 : 0.0) + 0.1 * uCover * uCover, n);
   // light from smoother structure: thinner toward the sun and the zenith = lit
