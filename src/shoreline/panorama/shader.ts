@@ -457,11 +457,19 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   base *= mix(1.0, 0.78 + 0.44 * dab, fk * (1.0 - light * sunUp) * 0.85);
   // brighter tops, deeper feet
   base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
+  // snow on the high peaks (Rainier, the Olympics), from the pixel's real height above the sea
+  float hm = radians(el - waterEl(d)) * d / exagAt(d) + d * d / (2.0 * RE);
+  float snowLine = 1500.0 + 300.0 * vnoise(vec2(mod(az, 360.0) * 6.0, 1.0));
+  float snow = smoothstep(snowLine, snowLine + 250.0, hm) * step(20000.0, d);
+  vec3 snowCol = mix(vec3(0.72, 0.76, 0.86), vec3(1.0, 0.97, 0.92) * mix(1.0, 1.15, golden), clamp(light * sunUp + 0.25 * (1.0 - sunUp), 0.0, 1.0)) * mix(0.35, 1.0, uDay);
+  base = mix(base, snowCol, snow * 0.9);
   // aerial perspective
   float k = (0.55 + uHaze * 1.3 + uCover * 0.3 + uMist * 2.5) / 26000.0;
   float f = 1.0 - exp(-d * k);
   f = mix(f, 1.0, 0.0);
-  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, 0.96));
+  // on clear days the far mountains stay legible (poster contrast); haze and cloud flatten them
+  float fmax = mix(0.66, 0.95, clamp(max(uHaze * 1.2, uCover * 0.9) + uMist, 0.0, 1.0));
+  vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, fmax));
   // low mist pooling against the water, most on mornings in the plan
   float hAbove = radians(el - waterEl(d)) * d / exagAt(d);
   c = mix(c, mistCol(az), mistAt(az, hAbove, d));
@@ -791,7 +799,7 @@ void main() {
       // one colour from the light and the forest, a gentle vertical gradation, no texture
       float fk = smoothstep(0.1, 0.6, l.forest);
       vec3 sil = mix(uOpen * 0.8, uForest * 0.82, fk);
-      sil = mix(sil, uHazeAway * 0.32, 0.25 + 0.25 * (1.0 - uDay));
+      sil = mix(sil * 0.62, uHazeAway * 0.3, 0.2 + 0.25 * (1.0 - uDay));
       float v = clamp((el - bot) / max(top - bot, 1e-3), 0.0, 1.0);
       sil *= mix(0.86, 1.06, v);
       // a little warm rim where a low sun grazes the top edge
