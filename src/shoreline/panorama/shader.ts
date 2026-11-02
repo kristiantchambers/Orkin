@@ -118,7 +118,7 @@ float canopy(float xm, float seed, float forest, float mpp) {
   return mix(fine, coarse, smoothstep(1.2, 3.5, mpp));
 }
 
-float treeRidge(L l) { return (l.forest < 0.12 || l.dtop > 22000.0) ? 0.0 : degrees(52.0 / l.dtop); }
+float treeRidge(L l) { return (l.forest < 0.12 || l.dtop > 22000.0 || l.dtop < 150.0) ? 0.0 : degrees(52.0 / l.dtop); }
 
 int hitLand(float az, float el, float minD, out L l, out float bot, out float top) {
   float dh = sqrt(2.0 * uEye * RE);
@@ -200,7 +200,9 @@ vec4 clouds(vec3 d, float h, bool soft) {
   vec2 up = -normalize(d.xz + 1e-4) * 0.1;
   float m0 = fbm3(q * 0.28 + 3.0);
   float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 0.8, 0.0, 1.0);
-  float w = soft ? 0.12 : 0.025;
+  // toward the sun the lit rims are thin; widen the tone steps so they read as glow, not scribble
+  float towardSun = pow(max(0.0, dot(d, SUND)), 3.0);
+  float w = (soft ? 0.12 : 0.025) + towardSun * 0.12;
   float t1 = smoothstep(0.36 - w, 0.36 + w, L), t2 = smoothstep(0.62 - w, 0.62 + w, L);
   vec3 body = mix(uCloudDark, uCloudLit, 0.55);
   vec3 col = mix(uCloudDark, body, t1);

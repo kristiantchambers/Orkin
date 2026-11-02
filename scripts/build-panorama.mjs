@@ -21,8 +21,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
 
-const ROOT = new URL('../public/shoreline/', import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL('manifest.json', ROOT)));
+const ROOT = new URL('../data/shoreline/', import.meta.url);
+const PUB = new URL('../public/shoreline/', import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', PUB)));
 const only = process.argv[2];
 
 const N = 14400; // 0.025° azimuth steps
@@ -179,7 +180,7 @@ function bake(v) {
     for (let k = -36; k <= 36; k++) s += normals[(b * N + ((a + k + N) % N)) * 4 + c];
     nsm[(b * N + a) * 4 + c] = Math.round(s / 73);
   }
-  writeFileSync(new URL(`${base}panorama.bin`, ROOT), Buffer.concat([Buffer.from(out.buffer), Buffer.from(nsm.buffer)]));
+  writeFileSync(new URL(`${base}panorama.bin`, PUB), Buffer.concat([Buffer.from(out.buffer), Buffer.from(nsm.buffer)]));
   console.log(`${v.id}: ${ds.length} steps × ${N} azimuths in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
@@ -188,4 +189,4 @@ for (const v of Object.values(manifest.vantages)) {
   bake(v);
 }
 manifest.panorama = { samples: N, bands: BANDS, eye: EYE, encoding: 'u16 [band][az][angle,dmin,dtop,forest<<8|urban]; angle=(deg+45)/60*65535; d=exp(code/65534*ln(400000))' };
-writeFileSync(new URL('manifest.json', ROOT), JSON.stringify(manifest, null, 2));
+writeFileSync(new URL('manifest.json', PUB), JSON.stringify(manifest, null, 2));

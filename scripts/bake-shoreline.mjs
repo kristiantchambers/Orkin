@@ -12,8 +12,11 @@ import { PNG } from 'pngjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const cfg = JSON.parse(readFileSync(new URL('../src/data/vantages.json', import.meta.url)));
-const OUT = new URL('../public/shoreline/', import.meta.url);
+// terrain tiers are build inputs (data/shoreline); only the manifest ships with the app
+const OUT = new URL('../data/shoreline/', import.meta.url);
+const PUB = new URL('../public/shoreline/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
+mkdirSync(PUB, { recursive: true });
 const only = process.argv[2];
 
 const KM_LAT = 110.574;
@@ -281,7 +284,7 @@ function snapToBeach(t, v) {
   return best;
 }
 
-const manifest = existsSync(new URL('manifest.json', OUT)) ? JSON.parse(readFileSync(new URL('manifest.json', OUT))) : { vantages: {}, far: {} };
+const manifest = existsSync(new URL('manifest.json', PUB)) ? JSON.parse(readFileSync(new URL('manifest.json', PUB))) : { vantages: {}, far: {} };
 const farNeeded = new Set();
 for (const v of cfg.vantages) {
   if (only && v.id !== only) continue;
@@ -312,7 +315,7 @@ for (const id of farNeeded) {
   manifest.far[id] = { bbox: f.bbox, width: f.dem[0], height: f.dem[1], ...meta };
 }
 manifest.attribution = 'Elevation: USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM. Imagery: USGS The National Map orthoimagery (NAIP-based). Public domain.';
-writeFileSync(new URL('manifest.json', OUT), JSON.stringify(manifest, null, 2));
-console.log('\nwrote public/shoreline/manifest.json');
+writeFileSync(new URL('manifest.json', PUB), JSON.stringify(manifest, null, 2));
+console.log('\nwrote public/shoreline/manifest.json; run npm run build:panorama next');
 
 export { demGrid, seaMask, osmMask };
