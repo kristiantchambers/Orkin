@@ -206,7 +206,10 @@ vec4 clouds(vec3 d, float h, bool soft) {
   vec2 toSun = normalize(SUND.xz + 1e-4) * 0.12;
   vec2 up = -normalize(d.xz + 1e-4) * 0.1;
   float m0 = fbm3(q * 0.28 + 3.0);
-  float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 0.8, 0.0, 1.0);
+  // clouds with the sun behind you show their lit faces; toward the sun they go dark with bright rims
+  float facing = dot(normalize(d.xz + 1e-4), normalize(SUND.xz + 1e-4));
+  float lowSun = smoothstep(35.0, 2.0, uSun.y) * smoothstep(-3.0, 1.0, uSun.y);
+  float L = clamp(0.5 + (m0 - fbm3((q + toSun) * 0.28 + 3.0)) * 5.0 + (m0 - fbm3((q + up) * 0.28 + 3.0)) * 4.0 + (n - thr) * 0.8 - facing * 0.22 * lowSun, 0.0, 1.0);
   // toward the sun the lit rims are thin; widen the tone steps so they read as glow, not scribble
   float towardSun = pow(max(0.0, dot(d, SUND)), 3.0);
   float w = (soft ? 0.12 : 0.025) + towardSun * 0.12;
@@ -215,6 +218,8 @@ vec4 clouds(vec3 d, float h, bool soft) {
   vec3 col = mix(uCloudDark, body, t1);
   col = mix(col, uCloudLit, t2);
   col = mix(col, mix(uCloudDark, uCloudLit, 0.5), smoothstep(0.7, 1.0, uCover) * 0.75);
+  // golden light on the faces turned to a low sun
+  col = mix(col, col * vec3(1.12, 1.02, 0.86) + uSunGlow * 0.35, max(-facing, 0.0) * lowSun * (1.0 - uCover) * 0.8);
   float s = max(0.0, dot(d, SUND));
   col += uSunGlow * pow(s, 8.0) * 1.6 * uSun.z * (1.0 - smoothstep(0.3, 0.9, c));
   float fade = smoothstep(0.003, 0.06, d.y);
@@ -569,7 +574,7 @@ vec3 water(float az, float el, out float dist) {
   if (uDbg == 2) return vec3(b >= 0 ? 1.0 : 0.0, rough, landRefl);
   float cosT = max(0.0, sin(radians(-el)));
   float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
-  F = mix(F, 1.0, 0.25);
+  F = mix(F, 1.0, 0.12);
   vec3 body = uWater * (0.9 + 0.2 * n1) * mix(1.0, 0.75, landRefl * 0.3);
   vec3 c = mix(body, refl, clamp(F + 0.08 * (stroke - 0.5), 0.0, 1.0));
   // brush streaks: lighter where the surface tilts to the bright sky
