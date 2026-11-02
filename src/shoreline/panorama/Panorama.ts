@@ -69,6 +69,8 @@ export class Panorama {
   private bino = 0;
   /** draw the pod in the SVG layer instead of the shader */
   svgOrcas = true;
+  /** strength of the flat-value (screen-print) pass */
+  poster = 0.85;
   private binoTarget = 0;
   private areas: (AreaSpec & { emphasis: number })[] = [];
   onFrame?: () => void;
@@ -114,7 +116,7 @@ export class Panorama {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uBino', 'uBinoD', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
+    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uBino', 'uBinoD', 'uPoster', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
       'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -371,6 +373,7 @@ export class Panorama {
     gl.uniform1f(u.uPitch, this.pitch);
     gl.uniform1f(u.uHfov, this.hfov);
     gl.uniform1f(u.uBino, this.bino);
+    gl.uniform1f(u.uPoster, this.poster);
     gl.uniform1f(u.uBinoD, this.pod.distance || 1000);
     gl.uniform1i(u.uDbg, (this as unknown as { dbg?: number }).dbg ?? 0);
     gl.uniform1f(u.uTime, this.clock % 2000);

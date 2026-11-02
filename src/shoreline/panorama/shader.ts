@@ -24,6 +24,7 @@ uniform int uDbg;
 uniform vec2 uCloudSeed;
 uniform float uRefAz;
 uniform float uBino;
+uniform float uPoster;
 uniform float uBinoD;   // distance to the pod (m): only land behind it is laid low    // 0 = panorama, 1 = the binocular plate (far shores compressed into flat misty layers)
 float AZW(float a) { return mod(a - uRefAz, 360.0); }
 uniform float uBands[10];
@@ -883,6 +884,16 @@ void main() {
     c = mix(c, ow.rgb, ow.a);
   }
 
+  // screen-print unity: lay every value (water, hills, sky alike) into a few flat steps, keeping hue,
+  // with soft but deliberate edges, so the whole plate reads as one painted hand
+  {
+    float L = dot(c, vec3(0.299, 0.587, 0.114));
+    float steps = 9.0;
+    float q = L * steps;
+    float fq = fract(q);
+    float Lq = (floor(q) + smoothstep(0.42, 0.58, fq)) / steps;
+    c = mix(c, c * (Lq / max(L, 1e-4)), uPoster);
+  }
   // paper: grain, fibres, the faintest warm ground
   float grain = hash12(px + fract(uTime * 0.0) * 100.0);
   float fibre = vnoise(px * vec2(0.9, 0.22));
