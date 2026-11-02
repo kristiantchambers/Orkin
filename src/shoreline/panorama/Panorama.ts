@@ -112,7 +112,7 @@ export class Panorama {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uBino', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
+    const names = ['uProfile', 'uNormals', 'uRes', 'uCloudSeed', 'uRefAz', 'uBino', 'uBinoD', 'uExag', 'uDbg', 'uYaw', 'uPitch', 'uHfov', 'uTime', 'uEye', 'uBands', 'uSun', 'uMoon', 'uDay', 'uCover', 'uMist', 'uHaze',
       'uZenith', 'uHorizon', 'uHazeSun', 'uHazeAway', 'uSunGlow', 'uForest', 'uOpen', 'uWater', 'uCloudLit', 'uCloudDark', 'uBeach',
       'uArea', 'uAreaCol', 'uAreaN', 'uOrca', 'uOrcaB', 'uOrcaN', 'uFerry', 'uBirds'];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -353,6 +353,7 @@ export class Panorama {
     gl.uniform1f(u.uPitch, this.pitch);
     gl.uniform1f(u.uHfov, this.hfov);
     gl.uniform1f(u.uBino, this.bino);
+    gl.uniform1f(u.uBinoD, this.pod.distance || 1000);
     gl.uniform1i(u.uDbg, (this as unknown as { dbg?: number }).dbg ?? 0);
     gl.uniform1f(u.uTime, this.clock % 2000);
     const o = this.pod.uniforms(this.vantage.lat);
@@ -371,7 +372,7 @@ export class Panorama {
     const slot = Math.floor(this.timeMs / 1_800_000);
     const h = (k: number) => { const x = Math.sin(slot * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
     const day = this.daylight > 0.3 && this.weather.mist < 0.6 && h(1) > 0.45;
-    gl.uniform4f(u.uBirds, this.vantage.heading + (h(2) - 0.5) * 70 + Math.sin(this.clock * 0.02) * 6, 1.6 + h(3) * 3 + Math.sin(this.clock * 0.013) * 0.6, 0, day && !this.opts.reducedMotion ? 1 : 0);
+    gl.uniform4f(u.uBirds, this.vantage.heading + (h(2) - 0.5) * 70 + Math.sin(this.clock * 0.02) * 6, 4.5 + h(3) * 4 + Math.sin(this.clock * 0.013) * 0.6, 0, day && !this.opts.reducedMotion ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

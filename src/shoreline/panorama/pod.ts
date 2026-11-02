@@ -16,6 +16,7 @@ export class OrcaPod {
   private t = 0;
   private drift = 0;
   visible = false;
+  get distance() { return this.dist; }
 
   show(dist: number, bearing: number, travelDeg: number, count: number, still = false) {
     this.dist = dist;
@@ -33,7 +34,7 @@ export class OrcaPod {
     // spread across the line of sight (never stacked behind each other), a little in depth
     this.whales = Array.from({ length: n }, (_, i) => ({
       // the largest whale at the reported spot, the others either side
-      east: [0, -10, 10, -20, 20][i] + (rnd(i, 1) - 0.5) * 3,
+      east: [0, -7, 7, -14, 14][i] + (rnd(i, 1) - 0.5) * 2,
       north: (rnd(i, 2) - 0.5) * 14,
       size: i === 0 && n > 1 ? 1.15 : i === n - 1 && n > 2 ? 0.7 : 0.9,
       tall: i === 0 && n > 1,

@@ -23,7 +23,8 @@ uniform float uYaw, uPitch, uHfov, uTime, uEye, uExag;
 uniform int uDbg;
 uniform vec2 uCloudSeed;
 uniform float uRefAz;
-uniform float uBino;    // 0 = panorama, 1 = the binocular plate (far shores compressed into flat misty layers)
+uniform float uBino;
+uniform float uBinoD;   // distance to the pod (m): only land behind it is laid low    // 0 = panorama, 1 = the binocular plate (far shores compressed into flat misty layers)
 float AZW(float a) { return mod(a - uRefAz, 360.0); }
 uniform float uBands[10];
 uniform vec3 uSun;          // az, alt, visibility
@@ -64,7 +65,7 @@ vec3 dirOf(float az, float el) { float a = radians(az), e = radians(el); return 
 float angDist(float a, float b) { return abs(mod(a - b + 540.0, 360.0) - 180.0); }
 float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
-  return mix(e, 0.2, uBino * smoothstep(1200.0, 2200.0, d));
+  return mix(e, 0.09, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
 
@@ -216,6 +217,9 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
         }
         hm = 0.0;
       } else hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), x.dtop > 1500.0 ? max(mpp, 4.0) : mpp);
+      // trees shrink where the land tapers into the water, and lie low with the land in the binocular plate
+      hm *= smoothstep(0.5, 5.0, radians(x.top - wl) * x.dtop);
+      hm *= mix(1.0, 0.12, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, x.dtop));
     }
     if (el <= tp + degrees(hm / x.dtop)) { l = x; bot = bt; top = tp + degrees(hm / x.dtop); return b; }
   }
@@ -297,7 +301,8 @@ vec4 clouds(vec3 d, float h, bool soft) {
   col = mix(col, col * vec3(1.12, 1.02, 0.86) + uSunGlow * 0.35, max(-facing, 0.0) * lowSun * (1.0 - uCover) * 0.8);
   float s = max(0.0, dot(d, SUND));
   col += uSunGlow * pow(s, 8.0) * 1.6 * uSun.z * (1.0 - smoothstep(0.3, 0.9, c));
-  float fade = smoothstep(0.003, 0.06, d.y);
+  // decks stay up off the ridgelines: thin out below ~4° so they never kiss the hills
+  float fade = smoothstep(0.03, 0.1, d.y);
   return vec4(col, c * fade * mix(0.97, 1.0, uCover) * (soft ? 0.85 : 1.0));
 }
 
@@ -449,6 +454,11 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     dab = 0.5 + (st - 0.5) * 0.5 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
   }
   float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
+  // gouache: the hillside light laid in three flat tones (shade, body, sunlit) with soft brush edges;
+  // close-up canopy detail keeps its own dabs, distant slopes become clean planes
+  float postK = smoothstep(400.0, 1500.0, d) * (1.0 - uBino);
+  float lq = smoothstep(0.24, 0.42, light) * 0.5 + smoothstep(0.56, 0.74, light) * 0.5;
+  light = mix(light, lq, postK * 0.7);
   float golden = smoothstep(24.0, 3.0, uSun.y);
   vec3 shade = base * vec3(0.62, 0.68, 0.8);
   // near land: skylight fills the shadows so close slopes don't go to black
@@ -468,7 +478,7 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   // snow on the high peaks (Rainier, the Olympics), from the pixel's real height above the sea
   float hm = radians(el - waterEl(d)) * d / exagAt(d) + d * d / (2.0 * RE);
   float snowLine = 1600.0 + 250.0 * vnoise(vec2(AZW(az) * 1.2, 1.0));
-  float snow = smoothstep(snowLine, snowLine + 120.0, hm) * step(20000.0, d);
+  float snow = smoothstep(snowLine, snowLine + 120.0, hm) * step(20000.0, d) * smoothstep(0.0, 1.5, (top - el) / DPP);
   vec3 snowCol = mix(vec3(0.72, 0.76, 0.86), vec3(1.0, 0.97, 0.92) * mix(1.0, 1.15, golden), clamp(light * sunUp + 0.25 * (1.0 - sunUp), 0.0, 1.0)) * mix(0.35, 1.0, uDay);
   base = mix(base, snowCol, snow * 0.9);
   // aerial perspective
@@ -479,9 +489,9 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   float fmax = mix(0.66, 0.95, clamp(max(uHaze * 1.2, uCover * 0.9) + uMist, 0.0, 1.0));
   // through binoculars, the air between you and a far shore shows: it pales behind the subject
   vec3 c = mix(base, hazeCol(az, el), clamp(f * 1.08, 0.0, fmax));
-  if (uBino > 0.0 && d > 1200.0) {
+  if (uBino > 0.0 && d > uBinoD * 1.02) {
     // the binocular plate: each far shore a single flat tone, paler with every layer back
-    float layerK = clamp(log(d / 1200.0) / log(60.0), 0.0, 1.0);
+    float layerK = clamp(log(d / uBinoD) / log(60.0), 0.0, 1.0);
     vec3 flatC = mix(mix(uForest, uOpen, 0.3) * mix(0.9, 1.15, uDay), hazeCol(az, 0.5), 0.42 + 0.5 * layerK);
     flatC *= mix(0.94, 1.04, smoothstep(0.0, 1.0, v));
     c = mix(c, flatC, uBino);
@@ -595,7 +605,7 @@ vec4 orcas(float az, float el, bool mirror) {
     float fx = (x * dir + 0.15 * Lh + fy * fy * sweep * fw * 1.6) / fw;
     float halfW = (1.0 - fy) * 0.5 + 0.03;
     float fin = step(0.0, fy) * step(fy, 1.0) * step(-halfW * 1.15, fx) * step(fx, halfW * 0.85);
-    float whale = max(body, fin);
+    float whale = mirror ? body : max(body, fin);
     if (whale > 0.0) {
       vec3 ink = vec3(0.035, 0.04, 0.055);
       vec3 c = ink;
@@ -727,7 +737,7 @@ vec3 water(float az, float el, out float dist) {
   // three taps spread vertically so a broken reflection reads as a soft edge, not 1-px dashes
   L l; float bot, top;
   SMOOTHNEAR = false;   // reflections don't need the extra taps
-  float spread = 0.08 + rough * 0.2 + DPP * 2.0 + abs(degrees(slope.y)) * 2.5;
+  float spread = 0.1 + rough * 0.25 + DPP * 3.0 + abs(degrees(slope.y)) * 3.5;
   int b = hitLand(azr, elr, d, l, bot, top);
   float er = elr;
   L l2; float bot2, top2;
