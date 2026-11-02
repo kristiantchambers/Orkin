@@ -418,6 +418,8 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   }
   vec3 sunlit = base * mix(vec3(1.45, 1.42, 1.25), vec3(2.1, 1.7, 1.05), golden);
   base = mix(base * 0.95, mix(shade, sunlit, light), sunUp);
+  // keep the canopy's structure readable in shade too (backlit slopes, overcast, dusk)
+  base *= mix(1.0, 0.78 + 0.44 * dab, fk * (1.0 - light * sunUp) * 0.85);
   // brighter tops, deeper feet
   base *= mix(0.86, 1.06, smoothstep(0.0, 1.0, v));
   // aerial perspective
