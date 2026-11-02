@@ -236,5 +236,5 @@
 @media (min-width: 861px) {
   .shore.has-sheet .binocular__close, .shore.has-sheet .binocular__caption .serif { display: none; }
 }
-/* in the binocular plate the pin rides above the blows */
-.shore.is-binocular .pin.is-selected { --lift: 70px; }
+/* in the binocular plate the story sheet and caption identify the pod; the pin would cover the whales */
+.shore.is-binocular .pin { opacity: 0 !important; pointer-events: none !important; }
