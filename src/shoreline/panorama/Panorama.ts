@@ -185,7 +185,7 @@ export class Panorama {
     while (rel - mid < -180) rel += 360;
     const half = (this.arc.max - this.arc.min) / 2;
     // keep most of the frame over water: the near shore may only frame the edge
-    const margin = Math.min(hfov * 0.42, half);
+    const margin = Math.min(hfov * 0.5, half);
     const c = Math.max(this.arc.min + margin, Math.min(this.arc.max - margin, rel));
     return y + (c - rel);
   }

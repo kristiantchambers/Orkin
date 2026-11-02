@@ -68,7 +68,7 @@ float exagAt(float d) {
   float e = 1.0 + (uExag - 1.0) * smoothstep(1500.0, 6000.0, d);
   // the plate: land behind the pod laid low, each farther range a little taller so they layer
   float lk = clamp(log(max(d, 1.0) / max(uBinoD, 1.0)) / log(60.0), 0.0, 1.0);
-  float layered = 0.05 + 0.45 * pow(lk, 5.0);   // only the far mountains rise a little behind the near band
+  float layered = 0.03 + 0.25 * pow(lk, 5.0);   // the plate: shores behind the pod become a low misty line   // only the far mountains rise a little behind the near band
   return mix(e, layered, uBino * smoothstep(uBinoD * 1.02, uBinoD * 1.25, d));
 }
 float waterEl(float d) { return degrees(atan((-uEye - d * d / (2.0 * RE)) / d)); }
@@ -454,8 +454,10 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
     float aa = (1.0 - smoothstep(0.5, 2.6, pxm)) * mix(0.45, 1.0, smoothstep(0.12, 0.5, pxm));
     dab = mix(0.5, 0.47 + 0.2 * shoulder * (1.0 - smoothstep(0.12, 0.5, md)) - 0.14 * smoothstep(0.3, 0.6, md), fk * aa);
   } else {
-    float st = vnoise(vec2(AZW(az) / max(degrees(6.0 / d), DPP * 1.5), el / max(degrees(9.0 / d), DPP * 1.5)));
-    dab = 0.5 + (st - 0.5) * 0.5 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
+    // a soft, round stipple (several pixels across both ways: elongated noise reads as streaks)
+    float cell = max(degrees(12.0 / d), DPP * 5.0);
+    float st = vnoise(vec2(AZW(az), el) / cell);
+    dab = 0.5 + (st - 0.5) * 0.3 * (1.0 - smoothstep(800.0, 9000.0, d)) * fk;
   }
   float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
   // gouache: the hillside light laid in three flat tones (shade, body, sunlit) with soft brush edges;

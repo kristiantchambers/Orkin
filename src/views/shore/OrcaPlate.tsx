@@ -75,8 +75,7 @@ export function OrcaPlate({ scene, active }: { scene: Panorama | null; active: b
         </filter>
         <filter id="blowEdge" x="-30%" y="-30%" width="160%" height="160%">
           <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="2" seed="7" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="5" />
-          <feGaussianBlur stdDeviation="0.6" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3" />
         </filter>
         <filter id="ripple" x="-10%" y="-20%" width="120%" height="140%">
           <feTurbulence type="turbulence" baseFrequency="0.02 0.45" numOctaves="1" seed="2" result="n" />
