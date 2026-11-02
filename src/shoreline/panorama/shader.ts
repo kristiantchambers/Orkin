@@ -120,6 +120,36 @@ float canopy(float xm, float seed, float forest, float mpp) {
   return mix(fine, coarse, smoothstep(1.2, 3.5, mpp));
 }
 
+// A Douglas fir in metres: a leader, drooping branch tiers, ragged edges. Returns 0 outside,
+// otherwise 1 + shade (sunward half lighter, the top of each tier lighter).
+float firAt(vec2 m, float seed, float forest, float sunSide, float jitter) {
+  float cell = 6.5;
+  float c0 = floor(m.x / cell);
+  float best = 0.0;
+  for (int k = -2; k <= 2; k++) {
+    float c = c0 + float(k);
+    float r1 = hash12(vec2(c, seed)), r2 = hash12(vec2(c, seed + 3.3)), r3 = hash12(vec2(c, seed + 7.1));
+    if (r3 > forest * 1.3 + 0.05) continue;
+    float cx = (c + 0.2 + 0.6 * r1) * cell;
+    float th = 18.0 + 34.0 * pow(r2, 1.5) + (r1 > 0.92 ? 12.0 : 0.0);
+    float yb = m.y + (hash12(vec2(c, seed + 11.0)) - 0.5) * jitter;
+    if (yb < 0.0 || yb > th) continue;
+    float u = yb / th;
+    float tiers = 6.0 + 3.0 * r1;
+    float tier = fract(u * tiers + r2);
+    float droop = 0.6 + 0.55 * smoothstep(0.1, 0.95, 1.0 - tier);
+    float w = th * (0.15 + 0.06 * r3) * pow(1.0 - u, 0.8) * droop;
+    w *= 0.82 + 0.36 * vnoise(vec2(yb * 0.8, c * 7.0 + seed));
+    w += 0.25;
+    float dx = m.x - cx;
+    if (abs(dx) < w) {
+      float sh = clamp(0.5 + 0.5 * sunSide * dx / w, 0.0, 1.0) * 0.6 + (1.0 - tier) * 0.4;
+      best = 1.0 + sh;
+    }
+  }
+  return best;
+}
+
 float treeRidge(L l) { return (l.forest < 0.12 || l.dtop > 22000.0 || l.dtop < 150.0) ? 0.0 : degrees(52.0 / l.dtop); }
 
 int hitLand(float az, float el, float minD, out L l, out float bot, out float top) {
@@ -127,7 +157,20 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
   for (int b = 0; b < 9; b++) {
     if (uBands[b + 1] <= minD) continue;
     L x = layer(b, az);
-    if (!x.has) continue;
+    if (b <= 1) {
+      // the nearest ground is coarse in the DEM (posts, walls, cell edges): average it into soft
+      // banks, and where it ends ramp it down over a degree or so instead of stopping in a cliff
+      L s[5];
+      float offs[5] = float[5](0.0, -0.6, 0.6, -1.2, 1.2);
+      int base = -1;
+      for (int k = 0; k < 5; k++) { s[k] = layer(b, az + offs[k]); if (base < 0 && s[k].has) base = k; }
+      if (base < 0) continue;
+      L B = s[base];
+      float sum = 0.0;
+      for (int k = 0; k < 5; k++) sum += s[k].has ? s[k].top : max(B.top - 6.0, waterEl(B.dmin));
+      x = B;
+      x.top = sum / 5.0;
+    } else if (!x.has) continue;
     float dm = max(x.dmin, minD);
     // past the sea horizon the waterline is hidden by the curve of the Earth
     float bt = (b == 0 && minD < 1.0) ? -90.0 : (dm > dh ? -degrees(sqrt(2.0 * uEye / RE)) : waterEl(dm));
@@ -135,16 +178,27 @@ int hitLand(float az, float el, float minD, out L l, out float bot, out float to
     float tp = wl + (x.top - wl) * exagAt(x.dtop);
     // near land: a brushy, irregular edge instead of the straight segments between samples
     if (x.dtop < 600.0) {
-      float am = radians(mod(az, 360.0)) * x.dtop;
-      tp += degrees(((vnoise(vec2(am / 2.2, float(b))) - 0.5) * 1.6 + (vnoise(vec2(am / 0.7, float(b) + 3.0)) - 0.5) * 0.35) / x.dtop);
+      float Dr = sqrt(max(uBands[b], 20.0) * uBands[b + 1]);   // continuous across bearings
+      float am = radians(mod(az, 360.0)) * Dr;
+      tp += degrees(((vnoise(vec2(am / 2.2, float(b))) - 0.5) * 1.6 + (vnoise(vec2(am / 0.7, float(b) + 3.0)) - 0.5) * 0.35) / max(x.dtop, 20.0));
     }
     if (el < bt) continue;
     float tr = treeRidge(x);
     float hm = 0.0;
     if (tr > 0.0 && el <= tp + tr) {
       float mpp = radians(DPP) * x.dtop;                 // metres per pixel at the ridge
-      float xm = radians(mod(az, 360.0)) * x.dtop;
-      hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), mpp);
+      float xm = radians(mod(az, 360.0)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
+      if (mpp < 0.9) {
+        // close enough to draw single firs against the sky; spacing uses the band's reference
+        // distance so crowns don't squeeze into slivers where the ridge distance jumps
+        float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
+        float ym = radians(el - tp) * x.dtop;
+        xm = radians(mod(az, 360.0)) * Dr;
+        if (ym > 0.0 && firAt(vec2(xm, ym), float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), 0.0, 0.0) > 0.0) {
+          l = x; bot = bt; top = el + DPP * 0.5; return b;
+        }
+        hm = 0.0;
+      } else hm = canopy(xm, float(b) * 17.0, smoothstep(0.12, 0.6, x.forest), mpp);
     }
     if (el <= tp + degrees(hm / x.dtop)) { l = x; bot = bt; top = tp + degrees(hm / x.dtop); return b; }
   }
@@ -294,7 +348,43 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   float pxm = radians(DPP) * d;
   float sunSide = sin(radians(uSun.x - az)) > 0.0 ? 1.0 : -1.0;
   float dab = 0.5;
-  if (fk > 0.05 && pxm < 3.0) {
+  float D0 = l.dtop;
+  float mppD = radians(DPP) * D0;
+  if (fk > 0.05 && D0 < 150.0) {
+    // right beside you: a soft mass of foliage, brushed in clumps
+    float Dn = sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
+    float xm = radians(mod(az, 360.0)) * Dn;
+    float ym = radians(el) * Dn;
+    float fol = vnoise(vec2(xm / 2.4, ym / 3.2)) * 0.65 + vnoise(vec2(xm / 0.8, ym / 1.1)) * 0.35;
+    dab = mix(0.5, 0.3 + 0.4 * fol, fk);
+  } else if (fk > 0.05 && mppD < 1.2) {
+    // layered rows of firs down the face; lower rows are nearer and stand in front.
+    // One reference distance per band keeps the texture continuous across bearings.
+    float Dr = sqrt(max(uBands[b], 150.0) * uBands[b + 1]);
+    float xm = radians(mod(az, 360.0)) * Dr;
+    float yW = radians(el - waterEl(Dr)) * Dr / exagAt(Dr);
+    float rowH = 13.0;
+    float r = floor(yW / rowH);
+    float acc = 0.0;
+    for (int sft = 0; sft < 2; sft++) {           // two taps half a metre apart: soft crown edges
+      float t = 0.0;
+      float xo = xm + (float(sft) - 0.5) * max(0.5, radians(DPP) * Dr);
+      for (int k = 2; k >= 0; k--) {
+        float rr = r - float(k);
+        if (rr < 0.0) continue;
+        t = firAt(vec2(xo + rr * 13.7 + hash12(vec2(rr, 5.0)) * 40.0, yW - rr * rowH), 50.0 + rr, fk, sunSide, 10.0);
+        if (t > 0.0) break;
+      }
+      acc += t > 0.0 ? 0.28 + 0.45 * (t - 1.0) : 0.14;
+    }
+    float patchL = vnoise(vec2(xm / 55.0, yW / 40.0)) * 0.7 + vnoise(vec2(xm / 17.0, yW / 12.0)) * 0.3;
+    float tex = mix(acc * 0.5, 0.5, 0.25) + (patchL - 0.5) * 0.35;
+    // far slopes seen through binoculars stay soft: the air between flattens the crowns
+    float contrast = mix(1.0, 0.35, smoothstep(1500.0, 6000.0, d));
+    tex = mix(0.5, tex, contrast);
+    float far0 = smoothstep(0.6, 1.2, mppD);
+    dab = mix(mix(0.5, tex, fk), 0.5, far0);
+  } else if (fk > 0.05 && pxm < 3.0) {
     // clumps of crowns, each lit on its sunward shoulder; cells shrink with foreshortening
     float fore = clamp(exagAt(d) * 0.55, 0.4, 1.0);
     float D = l.dtop;   // one distance per column, so the texture doesn't shear down the face
@@ -318,6 +408,14 @@ vec3 landCol(int b, L l, float az, float el, float bot, float top) {
   float light = clamp(lit + (dab - 0.5) * 0.7, 0.0, 1.0);
   float golden = smoothstep(24.0, 3.0, uSun.y);
   vec3 shade = base * vec3(0.62, 0.68, 0.8);
+  // near land: skylight fills the shadows so close slopes don't go to black
+  shade = mix(shade, uHazeAway * 0.42, (1.0 - smoothstep(300.0, 3000.0, d)) * 0.3 * uDay);
+  if (fk < 0.4 && pxm < 2.0) {
+    // bare bluffs and banks: soft vertical streaks of eroded clay and grass
+    float xm = radians(mod(az, 360.0)) * sqrt(max(uBands[b], 20.0) * uBands[b + 1]);
+    float st = vnoise(vec2(xm / 1.8, radians(el) * l.dtop / 14.0));
+    base *= 0.88 + 0.24 * st;
+  }
   vec3 sunlit = base * mix(vec3(1.45, 1.42, 1.25), vec3(2.1, 1.7, 1.05), golden);
   base = mix(base * 0.95, mix(shade, sunlit, light), sunUp);
   // brighter tops, deeper feet
@@ -636,7 +734,8 @@ void main() {
   float dist = 1e9;
   if (b >= 0) {
     c = landCol(b, l, az, el, bot, top);
-    if (b <= 1 && l.forest < 0.4) c = beachCol(az, el, c, bot, top);
+    // the ground you stand on is beach, whatever the imagery says about the trees above it
+    if (b <= 1 && (l.forest < 0.4 || el < -1.0)) c = beachCol(az, el, c, bot, top);
   } else if (el < horizon) {
     c = water(az, el, dist);
     // wash lapping where the water meets each near shore
