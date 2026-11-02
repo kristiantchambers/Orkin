@@ -115,7 +115,14 @@
 
 /* binoculars */
 .binocular { position: absolute; inset: 0; pointer-events: none; }
-.binocular__mask { position: absolute; inset: 0; background: radial-gradient(ellipse 62% 70% at var(--bino-x, 50%) 50%, transparent 78%, rgba(4, 6, 10, 0.5) 100%); }
+.binocular__mask {
+  /* the view through binoculars: two overlapping round fields */
+  position: absolute; inset: 0; background: rgba(6, 9, 13, 0.82);
+  --r: min(46vh, 30vw);
+  -webkit-mask-image: radial-gradient(circle var(--r) at calc(var(--bino-x, 50%) - var(--r) * 0.62) 50%, transparent 97%, #000 100%), radial-gradient(circle var(--r) at calc(var(--bino-x, 50%) + var(--r) * 0.62) 50%, transparent 97%, #000 100%);
+  -webkit-mask-composite: source-in; mask-image: radial-gradient(circle var(--r) at calc(var(--bino-x, 50%) - var(--r) * 0.62) 50%, transparent 97%, #000 100%), radial-gradient(circle var(--r) at calc(var(--bino-x, 50%) + var(--r) * 0.62) 50%, transparent 97%, #000 100%);
+  mask-composite: intersect;
+}
 @media (min-width: 861px) { .shore.has-sheet .binocular__mask { --bino-x: 34%; } }
 .binocular__caption { position: absolute; left: 50%; top: 82px; padding: 4px 12px; border-radius: 999px; background: rgba(8, 12, 18, 0.45); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
 .binocular__caption .serif { font-size: 1.6rem; }

@@ -758,7 +758,7 @@ vec3 water(float az, float el, out float dist) {
   int bHi = hitLand(azr, elr + spread, d, l2, bot2, top2);
   if (b < 0 && bHi >= 0) { b = bHi; l = l2; bot = bot2; top = top2; er = elr + spread; }
   // fade only at a top edge with open sky behind (land behind it continues the reflection)
-  float cover = b >= 0 ? (bHi >= 0 ? 1.0 : smoothstep(-spread, spread, top - elr)) * smoothstep(-spread, spread, elr - bot) : 0.0;
+  float cover = b >= 0 ? (bHi >= 0 ? 1.0 : smoothstep(-spread, spread, top - elr)) * smoothstep(-spread * 2.0, 0.0, elr - bot) : 0.0;
   float landRefl = 0.0;
   if (b >= 0) {
     LSTRETCH = 7.0; EDGEK = 0.0;
@@ -844,8 +844,8 @@ void main() {
       // the land right beside you is painted as a flat, simple silhouette (as a poster would):
       // one colour from the light and the forest, a gentle vertical gradation, no texture
       float fk = smoothstep(0.1, 0.6, l.forest);
-      vec3 sil = mix(uOpen * 0.8, uForest * 0.82, fk);
-      sil = mix(sil * 0.62, uHazeAway * 0.3, 0.2 + 0.25 * (1.0 - uDay));
+      // one consistent dark silhouette for every near shore, whatever grows on it
+      vec3 sil = mix(uForest * 0.5, uHazeAway * 0.3, 0.22 + 0.25 * (1.0 - uDay));
       float v = clamp((el - bot) / max(top - bot, 1e-3), 0.0, 1.0);
       // a little warm rim where a low sun grazes the top edge
       float rim = (1.0 - smoothstep(0.0, DPP * 3.0, top - el)) * smoothstep(-2.0, 6.0, uSun.y) * smoothstep(25.0, 3.0, uSun.y);
@@ -901,7 +901,7 @@ void main() {
   // paper: grain, fibres, the faintest warm ground
   float grain = hash12(px + fract(uTime * 0.0) * 100.0);
   float fibre = vnoise(px * vec2(0.9, 0.22));
-  c *= 0.975 + grain * 0.03 + fibre * 0.02;
+  c *= 0.988 + grain * 0.012 + fibre * 0.012;
   c = mix(c, c * vec3(1.02, 1.0, 0.96), 0.5);
   vec2 uv = px / uRes;
   c *= mix(1.0, 0.86, smoothstep(0.55, 1.15, length((uv - 0.5) * vec2(1.0, 0.8)) * 1.45));

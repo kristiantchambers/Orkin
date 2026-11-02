@@ -51,9 +51,9 @@ export class Panorama {
   private bands: number[] = [];
   /** degrees; yaw is unwrapped so turning is continuous */
   yaw = 0;
-  pitch = 2.0;
+  pitch = 1.3;
   hfov = 52;
-  private target = { yaw: 0, pitch: 2.0, hfov: 52 };
+  private target = { yaw: 0, pitch: 1.3, hfov: 52 };
   private running = false;
   private raf = 0;
   private last = 0;

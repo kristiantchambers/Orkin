@@ -54,7 +54,7 @@ export function OrcaPlate({ scene, active }: { scene: Panorama | null; active: b
           blow.setAttribute('transform', `translate(34 -15) scale(${(0.7 + 0.3 * (1 - b)).toFixed(3)} ${(0.5 + 0.5 * (1 - b * 0.6)).toFixed(3)}) translate(-34 15)`);
         }
         const eye = g.querySelector<SVGEllipseElement>('.whale__eye');
-        if (eye) eye.style.opacity = w.emerge > 0.6 ? '1' : '0';
+        if (eye) eye.style.opacity = w.emerge > 0.45 ? '1' : '0';
         const foam = g.querySelector<SVGGElement>('.whale__foam');
         if (foam) foam.style.opacity = (0.35 + 0.65 * w.emerge).toFixed(2);
       }
@@ -84,9 +84,9 @@ export function OrcaPlate({ scene, active }: { scene: Panorama | null; active: b
         <clipPath id="above"><rect x="-200" y="-200" width="400" height="200" /></clipPath>
         <clipPath id="below"><rect x="-200" y="0" width="400" height="200" /></clipPath>
         <linearGradient id="blowFill" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.95" />
-          <stop offset="0.7" stopColor="#f7f5ef" stopOpacity="0.85" />
-          <stop offset="1" stopColor="#efece4" stopOpacity="0.55" />
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.9" />
+          <stop offset="0.6" stopColor="#fbfaf6" stopOpacity="0.7" />
+          <stop offset="1" stopColor="#f5f3ee" stopOpacity="0.2" />
         </linearGradient>
       </defs>
       {[0, 1, 2, 3, 4].map((i) => (
@@ -103,9 +103,9 @@ export function OrcaPlate({ scene, active }: { scene: Panorama | null; active: b
             <g className="whale__rise" filter="url(#gouache)">
               <path className="whale__fin" d={FIN_SWEPT} fill="#101318" />
               <path d={BODY} fill="#14171c" />
-              <path d={SADDLE} fill="#8f969e" opacity="0.9" />
+              <path d={SADDLE} fill="#a3a9b0" />
               <path d={SHEEN} fill="none" stroke="#c9d2d8" strokeOpacity="0.28" strokeWidth="1.4" strokeLinecap="round" />
-              <ellipse className="whale__eye" cx="38" cy="-4.5" rx="8" ry="2.6" transform="rotate(-10 38 -4.5)" fill="#f3f1ea" />
+              <ellipse className="whale__eye" cx="36" cy="-6" rx="10" ry="3.4" transform="rotate(-10 36 -6)" fill="#f6f4ee" />
             </g>
           </g>
           {/* white water along the body, a little splash at the head */}
