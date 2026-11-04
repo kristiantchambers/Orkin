@@ -7,7 +7,7 @@
  *
  *   { ssemmi_id, entry_id, created: "2026-11-01 19:51:00" (UTC),
  *     ssemmi_date_added, latitude, longitude, type: "Orca" | "Southern Resident Orca" | "Humpback" | …,
- *     no_sighted, trusted: 0|1, data_source_entity, data_source_name, data_source_witness,
+ *     no_sighted, trusted: 0|1|2 (undocumented, not used), data_source_entity, data_source_name, data_source_witness,
  *     data_source_comments: "[Orca Network] Orcas, including a calf and two males, southbound (Observer Name)", … }
  *
  * Rules (docs/INTEGRATION.md): keep provenance, never invent precision, only
@@ -41,6 +41,8 @@ export interface AcartiaRecord {
 }
 
 export const ACARTIA_CURRENT_URL = 'https://acartia.io/api/v1/sightings/current';
+/** Every sighting Acartia holds (about 8 months, ~4 MB). Needs a token (401 without one). */
+export const ACARTIA_ALL_URL = 'https://acartia.io/api/v1/sightings';
 
 const ORCA_TYPE = /orca|killer whale|srkw|transient|bigg/i;
 
@@ -63,9 +65,19 @@ export function splitComment(comment: string | undefined) {
   return { contributor: m ? m[1].trim() : null, text: m ? c.slice(m[0].length) : c };
 }
 
-/** Remove trailing observer credits like "(Jane Doe)" or "(Jane Doe, John Roe)". Privacy first. */
+/**
+ * Remove observer credits: trailing "(Jane Doe)" / "(J. Doe) (ID Jane Roe)",
+ * and "— Reported by: Jane Doe" / "Photo by Jane" in the app-submitted format.
+ * Privacy first: a name never reaches the UI.
+ */
 export function stripObserverNames(text: string) {
-  return text.replace(/(\s*\([^()]{1,80}\))+\s*$/, '').trim();
+  return text
+    // moderator notes: "Edit by Jane Doe to correct IDs …" → "Edited to correct IDs …"
+    .replace(/\b[Ee]dit(?:ed)?\s+by\s+[A-Z][\w.'’-]*(?:\s+[A-Z][\w.'’-]*){0,2}\s*/g, 'Edited ')
+    .replace(/\s*(?:[—–-]+\s*)?\b(?:reported|submitted|posted|sighted|seen|photos?|video|id)\s+by\s*:?\s*[^;!?()]*$/i, '')
+    .replace(/(\s*\([^()]{1,80}\))+\s*$/, '')
+    .replace(/\s*[—–-]+\s*$/, '')
+    .trim();
 }
 
 const DIR_WORDS: [RegExp, Direction][] = [
@@ -124,16 +136,31 @@ export function identifiedUnits(text: string): string[] {
 }
 
 /** Population and pod, only when stated by the type or the text. */
-export function populationFrom(type: string, text: string): { population: Population; podLabel: string | null } {
+/**
+ * Population and pod, only when stated by the type or the text.
+ * "Resident" alone counts as Southern Resident only south of 49°N; further
+ * north it could be Northern Residents, which Orkin does not model.
+ * Offshore orcas are a third population Orkin does not model either: they
+ * stay "unknown", labelled Offshore.
+ */
+export function populationFrom(type: string, text: string, lat?: number): { population: Population; podLabel: string | null } {
   const t = `${type} ${text}`;
+  const tIds = () => [...new Set([...stripMinus(t).matchAll(/\bT\d{1,3}[A-Z]?\d?s?\b/g)].map((m) => m[0]))].slice(0, 3).join(', ') || null;
+  // a specific record type outranks words in the comment
+  if (/bigg|transient/i.test(type)) return { population: 'biggs', podLabel: tIds() };
+  if (/southern resident/i.test(type)) {
+    const pods = identifiedUnits(t).filter((u) => /^[JKL]$/.test(u));
+    return { population: 'southern-resident', podLabel: pods.length ? pods.map((p) => `${p} pod`).join(' & ') : null };
+  }
+  if (/\boffshores?\b/i.test(t)) return { population: 'unknown', podLabel: 'Offshore' };
   const units = identifiedUnits(t);
   const pods = units.filter((u) => /^[JKL]$/.test(u));
   if (pods.length) return { population: 'southern-resident', podLabel: pods.map((p) => `${p} pod`).join(' & ') };
-  if (/southern resident|\bsrkws?\b|\bresidents?\b/i.test(t)) return { population: 'southern-resident', podLabel: null };
+  if (/southern resident|\bsrkws?\b/i.test(t)) return { population: 'southern-resident', podLabel: null };
+  if (/\bresidents?\b/i.test(t) && !/northern resident/i.test(t) && (lat === undefined || lat < 49)) return { population: 'southern-resident', podLabel: null };
   const ts = units.filter((u) => u.startsWith('T'));
   if (ts.length) {
-    const stated = [...new Set([...stripMinus(t).matchAll(/\bT\d{1,3}[A-Z]?\d?s?\b/g)].map((m) => m[0]))];
-    return { population: 'biggs', podLabel: stated.slice(0, 3).join(', ') };
+    return { population: 'biggs', podLabel: tIds() };
   }
   if (/bigg'?s|bigg’s|transient/i.test(t)) return { population: 'biggs', podLabel: null };
   return { population: 'unknown', podLabel: null };
@@ -165,7 +192,7 @@ export function normalizeAcartia(r: AcartiaRecord): SightingReport | null {
   const added = parseAcartiaTime(r.ssemmi_date_added);
   const { contributor, text } = splitComment(r.data_source_comments);
   const excerpt = stripObserverNames(text);
-  const { population, podLabel } = populationFrom(r.type ?? '', excerpt);
+  const { population, podLabel } = populationFrom(r.type ?? '', excerpt, lat);
   const { p, r: radius, sourceType } = precisionFrom(excerpt);
   const ref = String(r.ssemmi_id ?? r.entry_id ?? `${r.created}@${lat},${lon}`);
   return {

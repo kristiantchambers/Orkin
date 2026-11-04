@@ -107,3 +107,17 @@ test('aes128gcm payload decrypts on the receiving side (RFC 8291)', async () => 
   assert.equal(plain[plain.length - 1], 2, 'last-record delimiter');
   assert.equal(new TextDecoder().decode(plain.slice(0, -1)), msg);
 });
+
+test('history is rebuilt at most every 6 hours', async () => {
+  const { refreshHistory } = await import('../worker/src/pipeline.ts');
+  const store = memoryStore();
+  const archive = JSON.parse(readFileSync(new URL('tests/fixtures/acartia-history-sample.json', root), 'utf8'));
+  let fetches = 0;
+  const fetchArchive = async () => { fetches++; return archive; };
+  const t0 = Date.parse('2026-11-04T12:00:00Z');
+  assert.equal(await refreshHistory(store, fetchArchive, t0), true);
+  assert.equal(await refreshHistory(store, fetchArchive, t0 + 3_600_000), false);
+  assert.equal(await refreshHistory(store, fetchArchive, t0 + 7 * 3_600_000), true);
+  assert.equal(fetches, 2);
+  assert.ok(JSON.parse((await store.getMeta('history'))!).length > 0);
+});

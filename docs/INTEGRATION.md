@@ -7,8 +7,21 @@ Orkin's interface reads data only through the provider interface in `src/data/pr
 
 ## Acartia
 
-- **Access.** `/sightings/current` is public. With an account, *Dashboard → Your Active Tokens → Create Token* gives a token for `/sightings` and `/sightings/trusted` (Bearer header). It belongs in the Worker as a secret (`ACARTIA_TOKEN`), never in the app.
+- **Access.**
+  - `/sightings/current` (7 days) is public.
+  - `/sightings` (the whole archive, about 4 MB: around 5,300 records since March 2026, 2,176 of them orcas) needs a token. It answers `401 Unauthorized` without one.
+  - To get a token, log in, then go to *Contribute → Your Active Tokens → Create Token*. Send it as `Authorization: Bearer …`.
+  - The token belongs in the Worker as a secret (`ACARTIA_TOKEN`), never in the app. The Worker uses it for the archive, which powers real monthly Patterns.
+  - Without the Worker, Patterns shows the illustrative year, labelled as such.
+  - `/sightings/trusted` currently returns an empty list.
 - **Terms.** Use is governed by Acartia's community guidelines and the Creative Commons license on the location data. Orkin credits Acartia and each report's original contributor.
+- **Two record formats.**
+  - Spotter / Orca Network records have `created` as `YYYY-MM-DD HH:MM:SS` (UTC) and a `[Contributor]` tag in the comment.
+  - App-submitted records have `created` as a JavaScript date string, string coordinates, a contributor `profile.name`, and comments ending in "— Reported by: Name".
+  - Both are parsed. Usernames and "Reported by" / "Edit by" names are never shown.
+- **Record types.** "Orca", "Southern Resident Orca", "Bigg's (Transient) Orca", "Resident Orca" (Southern Resident only south of 49°N), "Offshore Orca" (`unknown`, labelled Offshore), and "Killer whale(…)" variants.
+  - A specific type outranks words in the comment.
+  - `trusted` takes the values 0, 1 and 2, none of them documented. It is kept in the stored raw record and not mapped to verification.
 - **Record shape** (observed Nov 2026; Acartia does not document it): `created` (UTC, no zone), `latitude`, `longitude`, `type` ("Orca", "Southern Resident Orca", "Humpback", …), `no_sighted`, `trusted`, `data_source_entity`, `data_source_comments` ("[Orca Network] Biggs T37As and T99s NB quickly (Observer)"), `entry_id`, `ssemmi_id`.
 - **Normalization rules** (`acartia.ts`, tested in `tests/live.test.ts`):
   - Orcas only.

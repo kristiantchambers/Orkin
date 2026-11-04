@@ -64,7 +64,7 @@ export interface MonthlyRecord {
   regionId: RegionId;
   population: Population;
   reportedSightings: number;
-  isSimulated: true;
+  isSimulated: boolean;
 }
 
 export type DetectionReview = 'machine-flagged' | 'human-confirmed' | 'human-rejected';

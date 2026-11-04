@@ -2,13 +2,14 @@
  * Orkin API (Cloudflare Worker).
  *
  *   GET    /api/sightings?since=ISO   normalized orca reports (cached 60 s)
+ *   GET    /api/history               monthly report counts from the whole archive (cached 1 h)
  *   GET    /api/health                feed freshness
  *   POST   /api/subscribe             { subscription, rules } — save a push subscription and its beach rules
  *   DELETE /api/subscribe             { endpoint } — forget it
  *   cron   every 5 min                poll Acartia, store, send push alerts
  */
 import { d1Store, type Store } from './store.ts';
-import { fetchAcartia, runOnce } from './pipeline.ts';
+import { fetchAcartia, fetchArchive, refreshHistory, runOnce } from './pipeline.ts';
 import { sendPush, type Vapid } from './webpush.ts';
 import { createWaterMask, type WaterMask, type WaterMaskMeta } from '../../src/lib/waterMask.ts';
 import type { Beach } from '../../src/lib/beachScore.ts';
@@ -72,6 +73,12 @@ export default {
       return json(list, { headers: { ...headers, 'Cache-Control': 'public, max-age=60' } });
     }
 
+    if (url.pathname === '/api/history' && req.method === 'GET') {
+      const h = await store.getMeta('history');
+      if (!h) return json({ error: 'history not built yet' }, { status: 503, headers });
+      return new Response(h, { headers: { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' } });
+    }
+
     if (url.pathname === '/api/health') {
       const last = await store.getMeta('lastPoll');
       const ageMin = last ? Math.round((Date.now() - Date.parse(last)) / 60_000) : null;
@@ -108,6 +115,7 @@ export default {
       geo: () => loadGeo(env.SITE_URL),
       push: (sub, data) => (vapid ? sendPush(sub, data, vapid) : Promise.resolve('failed' as const)),
     });
-    console.log(JSON.stringify({ poll: new Date().toISOString(), ...result }));
+    const history = await refreshHistory(d1Store(env.DB), () => fetchArchive(env.ACARTIA_TOKEN)).catch((e) => `failed: ${e}`);
+    console.log(JSON.stringify({ poll: new Date().toISOString(), ...result, history }));
   },
 };

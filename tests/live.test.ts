@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  directionFrom, identifiedUnits, normalizeAcartia, normalizeAcartiaResponse, parseAcartiaTime, populationFrom, stripObserverNames,
+  directionFrom, identifiedUnits, isOrca, normalizeAcartia, normalizeAcartiaResponse, parseAcartiaTime, populationFrom, stripObserverNames,
 } from '../src/data/providers/acartia.ts';
 import { createWaterMask } from '../src/lib/waterMask.ts';
 import { followWater, projectAll, projectTrack } from '../src/lib/projection.ts';
@@ -134,4 +134,54 @@ test('northbound T37s at Mutiny Bay: Bush Point comes first, before they arrive'
   // they were actually reported off Bush Point at 22:40Z
   const arrival = at('2026-11-02T22:40:00Z');
   assert.ok(ranked[0].start <= arrival && ranked[0].end >= arrival, 'window covers the real pass');
+});
+
+// ---- the full archive (/api/v1/sightings) --------------------------------
+
+const archive = JSON.parse(readFileSync(new URL('tests/fixtures/acartia-history-sample.json', root), 'utf8'));
+const archived = normalizeAcartiaResponse(archive);
+
+test('archive sample: every orca record parses, including JavaScript-format dates', () => {
+  const orcas = archive.filter((r: { type?: string }) => /orca/i.test(r.type ?? ''));
+  assert.equal(archived.length, orcas.length);
+  assert.ok(archived.every((r) => Number.isFinite(Date.parse(r.observedAt)) && Number.isFinite(r.latitude) && Number.isFinite(r.longitude)));
+  assert.equal(parseAcartiaTime('Mon Sep 21 2026 22:23:08 GMT+0000 (Coordinated Universal Time)'), Date.parse('2026-09-21T22:23:08Z'));
+});
+
+test('archive types: Bigg’s, Southern Resident, Resident and Offshore', () => {
+  assert.equal(populationFrom('Bigg\'s (Transient) Orca', '').population, 'biggs');
+  assert.equal(populationFrom('Southern Resident Orca', '').population, 'southern-resident');
+  assert.deepEqual(populationFrom('Offshore Orca', ''), { population: 'unknown', podLabel: 'Offshore' });
+  assert.equal(populationFrom('Resident Orca', '', 48.5).population, 'southern-resident');
+  assert.equal(populationFrom('Resident Orca', '', 50.1).population, 'unknown', 'north of 49°N could be Northern Residents');
+});
+
+test('names in the app-submitted format never reach the excerpt', () => {
+  assert.equal(stripObserverNames('4 or more Transient Bigg’s Orcas Northbound in Pickering Passage — Reported by: Jane Doe'), '4 or more Transient Bigg’s Orcas Northbound in Pickering Passage');
+  assert.equal(stripObserverNames('Edit by Jane Q to correct IDs to Biggs T36s.'), 'Edited to correct IDs to Biggs T36s.');
+  assert.ok(archived.every((r) => !/reported by|\(Observer\)|Edit by/i.test(r.excerpt)), 'no credits left in excerpts');
+});
+
+test('monthly history counts independent observations by Pacific month', async () => {
+  const { aggregateMonthly, monthKey } = await import('../src/lib/history.ts');
+  assert.equal(monthKey(Date.parse('2026-11-01T03:00:00Z')), '2026-10', 'evening of Oct 31 in Seattle');
+  const monthly = aggregateMonthly(archived);
+  const total = monthly.reduce((s, m) => s + m.reportedSightings, 0);
+  assert.ok(total > 0 && total <= archived.length);
+  assert.ok(monthly.every((m) => !m.isSimulated && /^\d{4}-\d{2}$/.test(m.month)));
+});
+
+// Opt-in: ORKIN_LIVE_TESTS=1 ACARTIA_TOKEN=… npm test runs the normalizer over Acartia's whole live archive.
+test('live archive normalizes cleanly', { skip: !process.env.ORKIN_LIVE_TESTS || !process.env.ACARTIA_TOKEN }, async () => {
+  const res = await fetch('https://acartia.io/api/v1/sightings', { headers: { Authorization: `Bearer ${process.env.ACARTIA_TOKEN}` } });
+  assert.equal(res.status, 200, 'token accepted');
+  const raw = (await res.json()) as { type?: string }[];
+  const out = normalizeAcartiaResponse(raw);
+  assert.equal(out.length, raw.filter((r) => isOrca(r as never)).length);
+  assert.ok(out.every((r) => Number.isFinite(Date.parse(r.observedAt)) && !/reported by/i.test(r.excerpt)));
+});
+
+test('a specific record type outranks words in the comment', () => {
+  assert.equal(populationFrom('Bigg\'s (Transient) Orca', 'we can tell Southern Residents from Bigg’s').population, 'biggs');
+  assert.deepEqual(populationFrom('Southern Resident Orca', 'J pod off Lime Kiln'), { population: 'southern-resident', podLabel: 'J pod' });
 });

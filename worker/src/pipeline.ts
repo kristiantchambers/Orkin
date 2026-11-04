@@ -3,7 +3,8 @@
  * which subscribers' beaches the whales could pass and push them a notice.
  * Uses the same pure modules as the app, so the alerts match what the app shows.
  */
-import { ACARTIA_CURRENT_URL, normalizeAcartiaResponse, type AcartiaRecord } from '../../src/data/providers/acartia.ts';
+import { ACARTIA_ALL_URL, ACARTIA_CURRENT_URL, normalizeAcartiaResponse, type AcartiaRecord } from '../../src/data/providers/acartia.ts';
+import { aggregateMonthly } from '../../src/lib/history.ts';
 import { projectAll, MAX_REPORT_AGE } from '../../src/lib/projection.ts';
 import { rankBeaches, type Beach } from '../../src/lib/beachScore.ts';
 import { alertKey, alertText, matchesRule } from '../../src/lib/alerts.ts';
@@ -12,7 +13,6 @@ import type { WaterMask } from '../../src/lib/waterMask.ts';
 import type { Store } from './store.ts';
 import type { PushResult, PushSubscriptionJSON } from './webpush.ts';
 
-export const ACARTIA_AUTH_URL = 'https://acartia.io/api/v1/sightings';
 const REPEAT_MS = 2 * 3_600_000;
 
 export interface Deps {
@@ -24,7 +24,8 @@ export interface Deps {
 }
 
 export async function fetchAcartia(token?: string): Promise<unknown> {
-  const res = await fetch(token ? ACARTIA_AUTH_URL : ACARTIA_CURRENT_URL, {
+  // the 7-day feed; the token is sent when set, for when Acartia starts requiring it
+  const res = await fetch(ACARTIA_CURRENT_URL, {
     headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'User-Agent': 'orkin-api' },
   });
   if (!res.ok) throw new Error(`Acartia answered ${res.status}`);
@@ -63,4 +64,23 @@ export async function runOnce(d: Deps) {
     }
   }
   return { reports: reports.length, sent, gone };
+}
+
+/**
+ * Monthly counts from Acartia's whole archive (several MB), refreshed at most
+ * every 6 hours and kept in the meta table for GET /api/history.
+ */
+export async function refreshHistory(store: Store, fetchArchive: () => Promise<unknown>, now = Date.now()) {
+  const at = await store.getMeta('historyAt');
+  if (at && now - Date.parse(at) < 6 * 3_600_000) return false;
+  const monthly = aggregateMonthly(normalizeAcartiaResponse(await fetchArchive()));
+  await store.setMeta('history', JSON.stringify(monthly));
+  await store.setMeta('historyAt', new Date(now).toISOString());
+  return true;
+}
+
+export async function fetchArchive(token?: string): Promise<unknown> {
+  const res = await fetch(ACARTIA_ALL_URL, { headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'User-Agent': 'orkin-api' } });
+  if (!res.ok) throw new Error(`Acartia archive answered ${res.status}`);
+  return res.json();
 }

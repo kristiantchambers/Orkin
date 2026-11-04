@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import type { MonthlyRecord, Population, RegionId } from '../../data/types';
-import { provider } from '../../data/providers/mockProvider';
-import { HISTORY_MONTHS } from '../../data/mock/history';
+import { provider, IS_DEMO } from '../../state/store';
 import { REGIONS, REGION_BY_ID } from '../../data/geography';
 import { POPULATION_LABEL } from '../../lib/labels';
 import { Icon } from '../../components/Icon';
@@ -14,11 +13,11 @@ const HEAT = ['#74bfb1', '#4fa597', '#348a7d', '#236f64', '#185249'];
 const POPS: Population[] = ['southern-resident', 'biggs', 'unknown'];
 type PopFilter = Population | 'all';
 
-const monthShort = (m: string) => {
+const monthShort = (m: string, first?: string) => {
   const [y, mm] = m.split('-').map(Number);
   const d = new Date(Date.UTC(y, mm - 1, 15));
   const mon = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
-  return mm === 1 || m === HISTORY_MONTHS[0] ? `${mon} ’${String(y).slice(2)}` : mon;
+  return mm === 1 || m === first ? `${mon} ’${String(y).slice(2)}` : mon;
 };
 const monthLong = (m: string) => {
   const [y, mm] = m.split('-').map(Number);
@@ -64,11 +63,18 @@ export default function PatternsView() {
   }, [attempt]);
 
   const pops = pop === 'all' ? POPS : [pop];
+  // illustrative in demo mode, and in live mode when no Orkin server holds the archive token
+  const simulated = IS_DEMO || !!data?.some((r) => r.isSimulated);
+  // months and regions come from the data (a live archive starts when Acartia's does)
+  const HISTORY_MONTHS = useMemo(() => [...new Set((data ?? []).map((r) => r.month))].sort(), [data]);
+  const REGIONS_SHOWN = useMemo(() => REGIONS.filter((reg) => (data ?? []).some((r) => r.regionId === reg.id && r.reportedSightings > 0)), [data]);
+  const first = HISTORY_MONTHS[0];
+  const current = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit' }).format(Date.now()).slice(0, 7);
 
   const monthly = useMemo(() => {
     if (!data) return [];
     return HISTORY_MONTHS.map((m) => {
-      const row: Record<string, string | number> = { month: m, label: monthShort(m) };
+      const row: Record<string, string | number> = { month: m, label: monthShort(m, first) };
       for (const p of pops) row[p] = data.filter((r) => r.month === m && r.population === p && (!region || r.regionId === region)).reduce((s, r) => s + r.reportedSightings, 0);
       return row;
     });
@@ -77,7 +83,7 @@ export default function PatternsView() {
 
   const byRegion = useMemo(() => {
     if (!data) return [];
-    return REGIONS.map((reg) => {
+    return REGIONS_SHOWN.map((reg) => {
       const row: Record<string, string | number> = { region: reg.id, label: reg.short };
       for (const p of pops) row[p] = data.filter((r) => r.regionId === reg.id && r.population === p && (!month || r.month === month)).reduce((s, r) => s + r.reportedSightings, 0);
       return row;
@@ -95,7 +101,9 @@ export default function PatternsView() {
 
   const total = (row: Record<string, string | number>) => pops.reduce((s, p) => s + Number(row[p] ?? 0), 0);
   const peakMonth = monthly.length ? monthly.reduce((a, b) => (total(b) > total(a) ? b : a)) : null;
-  const lowMonth = monthly.length ? monthly.reduce((a, b) => (total(b) < total(a) ? b : a)) : null;
+  // the month in progress is incomplete, so it never counts as the quietest
+  const complete = monthly.filter((m) => m.month !== current || simulated);
+  const lowMonth = complete.length ? complete.reduce((a, b) => (total(b) < total(a) ? b : a)) : null;
   const topRegion = byRegion.length ? byRegion.reduce((a, b) => (total(b) > total(a) ? b : a)) : null;
   const popWord = pop === 'all' ? 'all populations' : POPULATION_LABEL[pop];
   const heatLevel = (v: number) => (v === 0 ? -1 : Math.min(HEAT.length - 1, Math.floor((v / heat.max) * HEAT.length)));
@@ -105,10 +113,13 @@ export default function PatternsView() {
   return (
     <main id="main" className="page patterns">
       <header className="page__hero">
-        <p className="eyebrow">Illustrative demo data · November 2025 – October 2026</p>
+        <p className="eyebrow">{simulated ? 'Illustrative data · November 2025 – October 2026' : `Acartia reports · ${first ? monthLong(first) : '…'} – ${HISTORY_MONTHS.length ? monthLong(HISTORY_MONTHS[HISTORY_MONTHS.length - 1]) : '…'}`}</p>
         <h1 className="page__title serif">Patterns in the reports</h1>
         <p className="page__lede">
-          A year of simulated sighting reports across the Salish Sea. Choose a month or region to look closer. These charts count <em>reports</em>, which rise and fall with who is watching as much as with where whales are.
+          {simulated
+            ? <>A year of simulated sighting reports across the Salish Sea.{!IS_DEMO && ' Real monthly counts come from Acartia’s archive, which needs the Orkin server; this build doesn’t have one, so the year shown is illustrative.'}</>
+            : <>Every orca report in the Acartia archive, counted once per observation. Most reports don’t say which population they saw, so “Unknown” is large.{HISTORY_MONTHS.includes(current) && ' This month is still in progress.'}</>}{' '}
+          Choose a month or region to look closer. These charts count <em>reports</em>, which rise and fall with who is watching as much as with where whales are.
         </p>
       </header>
 
@@ -125,7 +136,7 @@ export default function PatternsView() {
           <span className="note">Region</span>
           <select className="select" value={region ?? ''} onChange={(e) => setRegion((e.target.value || null) as RegionId | null)}>
             <option value="">All regions</option>
-            {REGIONS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {REGIONS_SHOWN.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </label>
         <label className="patterns__select">
@@ -205,9 +216,9 @@ export default function PatternsView() {
             <div className="pcard__head">
               <div>
                 <h2 id="pc-region" className="pcard__title serif">By region</h2>
-                <p className="pcard__sub">{month ? monthLong(month) : 'All 12 months'} · {popWord}</p>
+                <p className="pcard__sub">{month ? monthLong(month) : `All ${HISTORY_MONTHS.length} months`} · {popWord}</p>
               </div>
-              {month && <button className="chip" aria-pressed="true" onClick={() => setMonth(null)}>Month: {monthShort(month)} <Icon name="close" size={12} /></button>}
+              {month && <button className="chip" aria-pressed="true" onClick={() => setMonth(null)}>Month: {monthShort(month, first)} <Icon name="close" size={12} /></button>}
             </div>
             <p className="pcard__takeaway">
               {topRegion && total(topRegion) > 0 ? <>Most reports from <strong>{REGION_BY_ID[topRegion.region as RegionId].name}</strong> ({total(topRegion)}). Select a bar to filter the monthly chart.</> : 'No reports for this selection.'}
@@ -264,10 +275,10 @@ export default function PatternsView() {
               <div className="heat__row heat__row--head" role="row">
                 <span className="heat__rowhead" role="columnheader" />
                 {HISTORY_MONTHS.map((m) => (
-                  <span key={m} role="columnheader" className={`heat__colhead${month === m ? ' is-on' : ''}`} aria-label={monthLong(m)}>{monthShort(m).slice(0, 1)}</span>
+                  <span key={m} role="columnheader" className={`heat__colhead${month === m ? ' is-on' : ''}`} aria-label={monthLong(m)}>{monthShort(m, first).slice(0, 1)}</span>
                 ))}
               </div>
-              {REGIONS.map((reg) => (
+              {REGIONS_SHOWN.map((reg) => (
                 <div key={reg.id} className={`heat__row${region === reg.id ? ' is-on' : ''}`} role="row">
                   <span className="heat__rowhead" role="rowheader">{reg.short}</span>
                   {HISTORY_MONTHS.map((m) => {
@@ -311,7 +322,9 @@ export default function PatternsView() {
               <li><strong>Reports, not whales.</strong> A count here is the number of sighting reports, not the number of orcas or the size of any population.</li>
               <li><strong>Effort shapes the numbers.</strong> Summer whale-watching, ferry routes, daylight, weather and popular shorelines all change how often whales are seen and reported.</li>
               <li><strong>No migration claims.</strong> A rise in one region does not show that whales moved there. Orkin does not infer migration from counts.</li>
-              <li><strong>Illustrative only.</strong> This year of data is simulated for the prototype and is separate from the reports in Explore.</li>
+              {simulated
+                ? <li><strong>Illustrative only.</strong> This year of data is simulated for the prototype and is separate from the reports in Explore.</li>
+                : <li><strong>One archive.</strong> These are Acartia’s records only (mostly Orca Network reports via Whale Alert). Other networks’ sightings are not included, and the archive only goes back to {first ? monthLong(first) : 'its start'}.</li>}
             </ul>
           </aside>
         </div>
