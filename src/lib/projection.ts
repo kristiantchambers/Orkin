@@ -244,13 +244,24 @@ export function projectAll(primaries: SightingReport[], now: number, mask: Water
     const t = projectTrack(list[0], list.slice(1), now, mask);
     if (t) out.push(t);
   }
-  // nearby unlinked reports of the same moment would stack; keep the freshest per 2 km
+  // An older report of (probably) the same whales adds nothing once a newer
+  // one exists nearby: keep the freshest. Reports explicitly identified as
+  // different groups are always kept apart.
   const kept: ProjectedTrack[] = [];
+  const compatible = (a: ProjectedTrack, b: ProjectedTrack) =>
+    (a.headingDeg === null || b.headingDeg === null || angDiff(a.headingDeg, b.headingDeg) <= 60)
+    && (a.report.population === b.report.population || a.report.population === 'unknown' || b.report.population === 'unknown');
   for (const t of out.sort((a, b) => Date.parse(b.report.observedAt) - Date.parse(a.report.observedAt))) {
-    const dup = kept.some((k) => !t.report.groupId && !k.report.groupId
-      && distanceM(k.report.latitude, k.report.longitude, t.report.latitude, t.report.longitude) < 2000
-      && Math.abs(Date.parse(k.report.observedAt) - Date.parse(t.report.observedAt)) < 45 * MIN);
-    if (!dup) kept.push(t);
+    const superseded = kept.some((k) => {
+      if (k.report.groupId && t.report.groupId) return k.report.groupId === t.report.groupId;
+      const dt = Date.parse(k.report.observedAt) - Date.parse(t.report.observedAt);
+      if (dt > 90 * MIN) return false;
+      // where the older report's whales could be by the newer report's time
+      const h = dt / HOUR;
+      const reach = t.paceKmh[1] * 1000 * h + 3000;
+      return compatible(k, t) && distanceM(k.report.latitude, k.report.longitude, t.report.latitude, t.report.longitude) <= reach;
+    });
+    if (!superseded) kept.push(t);
   }
   return kept;
 }

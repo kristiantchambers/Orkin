@@ -12,6 +12,7 @@ import './styles/explore.css';
 import './styles/views.css';
 import './styles/shore.css';
 import './styles/paper.css';
+import './styles/now.css';
 import App from './App';
 
 createRoot(document.getElementById('root')!).render(
