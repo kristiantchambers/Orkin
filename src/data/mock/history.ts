@@ -11,7 +11,7 @@ export const HISTORY_MONTHS = [
 ];
 
 // Month index 0..11 maps Nov..Oct. Shapes are hand-tuned to be plausible, not measured.
-const SHAPE: Record<RegionId, Record<Exclude<Population, 'unknown'>, number[]>> = {
+const SHAPE: Partial<Record<RegionId, Record<Exclude<Population, 'unknown'>, number[]>>> = {
   'san-juans':     { 'southern-resident': [3, 1, 1, 0, 1, 3, 8, 14, 19, 21, 15, 6], biggs: [9, 7, 8, 10, 13, 16, 18, 20, 22, 21, 17, 12] },
   admiralty:       { 'southern-resident': [5, 3, 2, 1, 1, 1, 2, 2, 3, 3, 4, 7], biggs: [6, 5, 6, 8, 10, 11, 10, 9, 8, 8, 7, 7] },
   'central-sound': { 'southern-resident': [7, 5, 4, 2, 0, 0, 0, 0, 0, 1, 3, 9], biggs: [7, 5, 6, 9, 12, 12, 10, 7, 6, 6, 7, 8] },
@@ -33,7 +33,7 @@ function build(): MonthlyRecord[] {
     HISTORY_MONTHS.forEach((month, i) => {
       let known = 0;
       for (const population of ['southern-resident', 'biggs'] as const) {
-        const base = SHAPE[regionId][population][i];
+        const base = SHAPE[regionId]![population][i];
         const v = Math.max(0, Math.round(base * (0.85 + jitter(seed++) * 0.3)));
         known += v;
         out.push({ month, regionId, population, reportedSightings: v, isSimulated: true });

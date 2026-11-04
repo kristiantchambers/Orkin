@@ -1,19 +1,32 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import type { Population, RegionId, SightingReport } from '../data/types';
-import { provider } from '../data/providers/mockProvider';
+import { provider as demoProvider } from '../data/providers/mockProvider';
+import { createLiveProvider } from '../data/providers/liveProvider';
+import type { SightingsProvider } from '../data/providers/types';
 import { DEFAULT_FILTERS, applyFilters, type Filters } from '../lib/reports';
-import { DEMO_NOW, DEMO_START, HOUR, MINUTE, toMs } from '../lib/time';
+import { clock, HOUR, MINUTE, toMs } from '../lib/time';
 import { POPULATION_LABEL, regionName } from '../lib/labels';
 import { loadPrefs, savePrefs, type AlertRule, type Prefs } from './prefs';
 
-export type View = 'shore' | 'chart' | 'patterns' | 'listening' | 'sources';
+/** Live feed unless `?demo`; the demo keeps its fixed clock and simulated reports. */
+export const provider: SightingsProvider = clock.demo ? demoProvider : createLiveProvider();
+export const IS_DEMO = clock.demo;
+
+const POLL_MS = 2 * MINUTE;
+
+export type View = 'now' | 'beach' | 'alerts' | 'shore' | 'chart' | 'patterns' | 'listening' | 'sources';
+/** Views in the main navigation (the beach panorama and beach detail are reached from "Now"). */
 export const VIEWS: { id: View; label: string }[] = [
-  { id: 'shore', label: 'Shoreline' },
+  { id: 'now', label: 'Now' },
+  { id: 'beach', label: 'Beaches' },
+  { id: 'alerts', label: 'Alerts' },
   { id: 'chart', label: 'Chart' },
   { id: 'patterns', label: 'Patterns' },
   { id: 'listening', label: 'Listening' },
   { id: 'sources', label: 'Sources' },
 ];
+const ALL_VIEWS: View[] = ['now', 'beach', 'alerts', 'shore', 'chart', 'patterns', 'listening', 'sources'];
+export const viewHref = (v: View) => (v === 'now' ? '#/' : `#/${v}`);
 
 export interface Toast {
   id: string;
@@ -33,6 +46,12 @@ interface State {
   view: View;
   status: 'loading' | 'ready' | 'error';
   error: string | null;
+  /** The app clock (real time in live mode; fixed in demo mode). */
+  now: number;
+  /** When the feed last answered successfully. */
+  lastUpdated: number | null;
+  /** A refresh is in flight while data is already shown. */
+  refreshing: boolean;
   reports: SightingReport[];
   insertedIds: string[];
   filters: Filters;
@@ -54,7 +73,9 @@ interface State {
 type Action =
   | { type: 'view'; view: View }
   | { type: 'loading' }
-  | { type: 'loaded'; reports: SightingReport[] }
+  | { type: 'loaded'; reports: SightingReport[]; at: number }
+  | { type: 'refreshing' }
+  | { type: 'tick'; now: number }
   | { type: 'failed'; error: string }
   | { type: 'filters'; patch: Partial<Filters> }
   | { type: 'resetFilters' }
@@ -75,7 +96,7 @@ type Action =
 
 const viewFromHash = (): View => {
   const h = typeof location !== 'undefined' ? location.hash.replace(/^#\/?/, '') : '';
-  return (VIEWS.find((v) => v.id === h)?.id ?? 'shore') as View;
+  return (ALL_VIEWS.find((v) => v === h) ?? 'now') as View;
 };
 
 function init(): State {
@@ -84,11 +105,14 @@ function init(): State {
     view: viewFromHash(),
     status: 'loading',
     error: null,
+    now: clock.now(),
+    lastUpdated: null,
+    refreshing: false,
     reports: [],
     insertedIds: [],
     filters: DEFAULT_FILTERS,
     selectedId: null,
-    cursor: DEMO_NOW,
+    cursor: clock.now(),
     playing: false,
     speed: HOUR,
     prefs,
@@ -106,10 +130,21 @@ function reducer(s: State, a: Action): State {
       return { ...s, view: a.view, binocular: false, playing: a.view === 'chart' || a.view === 'shore' ? s.playing : false };
     case 'loading':
       return { ...s, status: 'loading', error: null };
-    case 'loaded':
-      return { ...s, status: 'ready', reports: a.reports, error: null };
+    case 'refreshing':
+      return { ...s, refreshing: true };
+    case 'loaded': {
+      // keep demo-inserted reports across refreshes
+      const inserted = s.reports.filter((r) => s.insertedIds.includes(r.id));
+      return { ...s, status: 'ready', reports: [...a.reports, ...inserted], error: null, lastUpdated: a.at, refreshing: false };
+    }
     case 'failed':
-      return { ...s, status: 'error', error: a.error };
+      // a failed background refresh keeps the data we have
+      return s.status === 'ready' ? { ...s, refreshing: false, error: a.error } : { ...s, status: 'error', error: a.error, refreshing: false };
+    case 'tick': {
+      // a cursor at "now" follows the clock
+      const atNow = s.cursor >= s.now;
+      return { ...s, now: a.now, cursor: atNow ? a.now : Math.max(clock.start(), s.cursor) };
+    }
     case 'filters':
       return { ...s, filters: { ...s.filters, ...a.patch } };
     case 'resetFilters':
@@ -117,11 +152,11 @@ function reducer(s: State, a: Action): State {
     case 'select':
       return { ...s, selectedId: a.id, binocular: a.id ? s.binocular : false };
     case 'cursor': {
-      const cursor = Math.min(DEMO_NOW, Math.max(DEMO_START, a.cursor));
-      return { ...s, cursor, playing: cursor >= DEMO_NOW ? false : s.playing };
+      const cursor = Math.min(s.now, Math.max(clock.start(), a.cursor));
+      return { ...s, cursor, playing: cursor >= s.now ? false : s.playing };
     }
     case 'play': {
-      if (a.playing && s.cursor >= DEMO_NOW) return { ...s, playing: true, cursor: DEMO_NOW - 24 * HOUR };
+      if (a.playing && s.cursor >= s.now) return { ...s, playing: true, cursor: s.now - 24 * HOUR };
       return { ...s, playing: a.playing };
     }
     case 'speed':
@@ -131,7 +166,7 @@ function reducer(s: State, a: Action): State {
         ...s,
         reports: [...s.reports, a.report],
         insertedIds: [...s.insertedIds, a.report.id],
-        cursor: DEMO_NOW,
+        cursor: s.now,
         playing: false,
         selectedId: a.report.id,
       };
@@ -174,13 +209,15 @@ function useStoreValue() {
   const [state, dispatch] = useReducer(reducer, undefined, init);
   const loadId = useRef(0);
 
-  const load = useCallback(() => {
+  const load = useCallback((background = false) => {
     const id = ++loadId.current;
     const ctrl = new AbortController();
-    dispatch({ type: 'loading' });
+    const now = clock.tick();
+    dispatch({ type: 'tick', now });
+    dispatch({ type: background ? 'refreshing' : 'loading' });
     provider
-      .listSightings({ since: new Date(DEMO_START).toISOString(), until: new Date(DEMO_NOW).toISOString() }, ctrl.signal)
-      .then((reports) => id === loadId.current && dispatch({ type: 'loaded', reports }))
+      .listSightings({ since: new Date(clock.start()).toISOString(), until: new Date(now + MINUTE).toISOString() }, ctrl.signal)
+      .then((reports) => id === loadId.current && dispatch({ type: 'loaded', reports, at: Date.now() }))
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
         if (id === loadId.current) dispatch({ type: 'failed', error: e instanceof Error ? e.message : String(e) });
@@ -189,6 +226,19 @@ function useStoreValue() {
   }, []);
 
   useEffect(() => load(), [load]);
+
+  // Live mode: refresh every 2 minutes while the tab is visible (and at once on return).
+  useEffect(() => {
+    if (clock.demo) return;
+    let timer = 0;
+    const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(refresh, POLL_MS); };
+    const refresh = () => { if (!document.hidden) load(true); schedule(); };
+    const onVis = () => { if (!document.hidden) refresh(); };
+    const minute = window.setInterval(() => dispatch({ type: 'tick', now: clock.tick() }), MINUTE);
+    schedule();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { window.clearTimeout(timer); window.clearInterval(minute); document.removeEventListener('visibilitychange', onVis); };
+  }, [load]);
   useEffect(() => savePrefs(state.prefs), [state.prefs]);
 
   // hash routing
@@ -198,7 +248,7 @@ function useStoreValue() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const setView = useCallback((view: View) => {
-    if (viewFromHash() !== view) history.pushState(null, '', view === 'shore' ? '#/' : `#/${view}`);
+    if (viewFromHash() !== view) history.pushState(null, '', viewHref(view));
     dispatch({ type: 'view', view });
     window.scrollTo({ top: 0 });
   }, []);
@@ -238,7 +288,8 @@ function useStoreValue() {
   }, []);
 
   const simulateReport = useCallback(() => {
-    const r = provider.nextSimulatedReport();
+    if (!clock.demo) return;
+    const r = demoProvider.nextSimulatedReport();
     if (!r) return;
     dispatch({ type: 'insert', report: r });
     toast({ kind: 'demo-action', title: 'Demo action', body: `Simulated report added: ${r.locationLabel}.`, reportId: r.id });
@@ -249,7 +300,7 @@ function useStoreValue() {
   }, [toast]);
 
   const resetSimulation = useCallback(() => {
-    provider.resetSimulation();
+    demoProvider.resetSimulation();
     dispatch({ type: 'resetSimulation' });
   }, []);
 
@@ -267,10 +318,10 @@ function useStoreValue() {
     if (!visible) {
       dispatch({ type: 'resetFilters' });
       dispatch({ type: 'filters', patch: { window: 'all' } });
-      if (toMs(r.observedAt) > s.cursor) dispatch({ type: 'cursor', cursor: DEMO_NOW });
+      if (toMs(r.observedAt) > s.cursor) dispatch({ type: 'cursor', cursor: s.now });
     }
     dispatch({ type: 'select', id });
-    if (s.view !== 'chart' && s.view !== 'shore') setView('chart');
+    if (!['chart', 'shore', 'now', 'beach'].includes(s.view)) setView('now');
   }, [setView]);
 
   const visible = useMemo(
@@ -282,12 +333,12 @@ function useStoreValue() {
     state,
     dispatch,
     visible,
-    reload: load,
+    reload: () => load(false),
     setView,
     toast,
     simulateReport,
     resetSimulation,
-    remainingSimulated: provider.remainingSimulatedReports(),
+    remainingSimulated: clock.demo ? demoProvider.remainingSimulatedReports() : 0,
     toggleBookmark,
     openReport,
   };

@@ -5,7 +5,9 @@
 
 export type Population = 'southern-resident' | 'biggs' | 'unknown';
 
-export type RegionId = 'tacoma' | 'dalco' | 'vashon' | 'seattle' | 'central-sound' | 'admiralty' | 'san-juans';
+export type RegionId =
+  | 'south-sound' | 'tacoma' | 'dalco' | 'vashon' | 'seattle' | 'central-sound'
+  | 'possession' | 'admiralty' | 'strait' | 'san-juans';
 
 export type SourceType =
   | 'naturalist' // trained naturalist or whale-watch observer network
@@ -30,7 +32,7 @@ export interface SightingReport {
   reportedAt: string;
   sourceType: SourceType;
   sourceName: string;
-  /** Source's own reference for the report (simulated identifiers here). */
+  /** Source's own reference for the report (simulated identifiers in demo mode). */
   sourceReference: string;
   population: Population;
   /** Association to a simulated group. Only reports with the same groupId are ever connected. */
@@ -50,7 +52,10 @@ export interface SightingReport {
   /** Reports sharing a cluster id describe the same single observation (reposts). */
   duplicateClusterId: string | null;
   relatedReportIds: string[];
-  isSimulated: true;
+  /** Link back to the original report, when the source offers one. */
+  sourceUrl?: string | null;
+  /** True for the demo dataset; false only for records from a real feed. */
+  isSimulated: boolean;
 }
 
 export interface MonthlyRecord {

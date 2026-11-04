@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DetectionReview, ListeningStation } from '../../data/types';
 import { provider } from '../../data/providers/mockProvider';
 import { regionName } from '../../lib/labels';
-import { formatAgo, formatDay, formatTimeTz, toMs, DEMO_NOW } from '../../lib/time';
+import { formatAgo, formatDay, formatTimeTz, toMs, clock } from '../../lib/time';
 import { useStore } from '../../state/store';
 import { Icon } from '../../components/Icon';
 import { Spectrogram } from './Spectrogram';
@@ -56,7 +56,7 @@ function StationCard({ station }: { station: ListeningStation }) {
             <li key={d.id} className="dlist__item">
               <div className="dlist__top">
                 <span className="dlist__time">{formatDay(toMs(d.detectedAt))} · {formatTimeTz(toMs(d.detectedAt))}</span>
-                <span className="dlist__ago">{formatAgo(toMs(d.detectedAt), DEMO_NOW)}</span>
+                <span className="dlist__ago">{formatAgo(toMs(d.detectedAt), clock.now())}</span>
               </div>
               <div className="dlist__mid">
                 <span className="dlist__kind">{d.kind}</span>

@@ -3,24 +3,24 @@ import type { SightingReport } from '../../data/types';
 import { SPEEDS, useStore } from '../../state/store';
 import { Icon } from '../../components/Icon';
 import { TIME_WINDOWS } from '../../lib/reports';
-import { DEMO_NOW, DEMO_START, HOUR, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
+import { clock, HOUR, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
 import { POPULATION_GLYPH } from '../../lib/labels';
 
-const SPAN = DEMO_NOW - DEMO_START;
-const pct = (t: number) => ((t - DEMO_START) / SPAN) * 100;
+const SPAN = clock.now() - clock.start();
+const pct = (t: number) => ((t - clock.start()) / SPAN) * 100;
 
 /** Reports matching every filter except time — the timeline shows when they happened. */
 export function Timeline({ reports, compact, variant = 'default' }: { reports: SightingReport[]; compact?: boolean; variant?: 'default' | 'sea' }) {
   const { state, dispatch } = useStore();
   const { cursor, playing, speed, selectedId, filters } = state;
-  const atLatest = cursor >= DEMO_NOW;
+  const atLatest = cursor >= clock.now();
   const winMs = TIME_WINDOWS.find((w) => w.id === filters.window)!.ms;
-  const winStart = Math.max(DEMO_START, cursor - winMs);
+  const winStart = Math.max(clock.start(), cursor - winMs);
 
   const days = useMemo(() => {
     const out: { t: number; label: string }[] = [];
     let last = '';
-    for (let t = DEMO_START; t <= DEMO_NOW; t += HOUR) {
+    for (let t = clock.start(); t <= clock.now(); t += HOUR) {
       const k = localDayKey(t);
       if (k !== last) {
         if (last) out.push({ t, label: formatDay(t) });
@@ -64,7 +64,7 @@ export function Timeline({ reports, compact, variant = 'default' }: { reports: S
             </select>
           </label>
         )}
-        <button className={`btn btn--sm${compact ? ' btn--icon' : ''}`} onClick={() => dispatch({ type: 'cursor', cursor: DEMO_NOW })} disabled={atLatest} aria-label="Return to latest" title="Return to latest">
+        <button className={`btn btn--sm${compact ? ' btn--icon' : ''}`} onClick={() => dispatch({ type: 'cursor', cursor: clock.now() })} disabled={atLatest} aria-label="Return to latest" title="Return to latest">
           <Icon name="latest" size={14} />{!compact && ' Return to latest'}
         </button>
       </div>
@@ -89,8 +89,8 @@ export function Timeline({ reports, compact, variant = 'default' }: { reports: S
         <input
           type="range"
           className="timeline__range"
-          min={DEMO_START}
-          max={DEMO_NOW}
+          min={clock.start()}
+          max={clock.now()}
           step={5 * 60_000}
           value={cursor}
           onChange={(e) => dispatch({ type: 'cursor', cursor: Number(e.target.value) })}

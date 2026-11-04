@@ -2,10 +2,10 @@
  * Pure report logic: filtering, deduplication, inferred connections and the
  * plain-language summary. No React here so it stays easy to test.
  */
-import type { Population, RegionId, SightingReport, SourceType, VerificationStatus } from '../data/types';
-import { HOUR, toMs, formatAgo } from './time';
-import { POPULATION_LABEL, directionLabel, numberWord, regionName } from './labels';
-import { routeBetween } from './routing';
+import type { Population, RegionId, SightingReport, SourceType, VerificationStatus } from '../data/types.ts';
+import { HOUR, toMs, formatAgo } from './time.ts';
+import { POPULATION_LABEL, directionLabel, numberWord, regionName } from './labels.ts';
+import { routeBetween } from './routing.ts';
 
 export type TimeWindow = '2h' | '12h' | '24h' | '3d' | 'all';
 export const TIME_WINDOWS: { id: TimeWindow; label: string; ms: number }[] = [

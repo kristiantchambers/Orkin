@@ -2,7 +2,7 @@
   "name": "orkin",
   "private": true,
   "version": "0.1.0",
-  "description": "Orkin — an orca sightings and movement explorer for the Pacific Northwest (prototype with simulated data).",
+  "description": "Orkin \u2014 an orca sightings and movement explorer for the Pacific Northwest (prototype with simulated data).",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,8 @@
     "build:relief": "node scripts/build-relief.mjs",
     "bake:shoreline": "node scripts/bake-shoreline.mjs",
     "build:chart": "node scripts/build-chart.mjs",
-    "build:panorama": "node scripts/build-panorama.mjs"
+    "build:panorama": "node scripts/build-panorama.mjs",
+    "build:sightlines": "node scripts/build-sightlines.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

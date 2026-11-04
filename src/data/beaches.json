@@ -1,0 +1,26 @@
+{
+  "note": "Public shore access points used for 'where to go'. Positions are at the water's edge (WGS84, approximate to ~100 m). 'panorama' marks beaches that also have the painted shoreline view. Check current park rules and hours before visiting.",
+  "beaches": [
+    { "id": "titlow", "name": "Titlow Beach", "area": "Tacoma Narrows", "lat": 47.2462, "lon": -122.5532 },
+    { "id": "owen-beach", "name": "Owen Beach", "area": "Point Defiance, Tacoma", "lat": 47.314224, "lon": -122.529701, "panorama": true },
+    { "id": "dash-point", "name": "Dash Point State Park", "area": "Federal Way", "lat": 47.3196, "lon": -122.4088 },
+    { "id": "point-robinson", "name": "Point Robinson", "area": "Maury Island, Vashon", "lat": 47.387985, "lon": -122.374175, "panorama": true },
+    { "id": "lincoln-park", "name": "Lincoln Park", "area": "Point Williams, West Seattle", "lat": 47.532355, "lon": -122.39885, "panorama": true },
+    { "id": "alki", "name": "Alki Point", "area": "West Seattle", "lat": 47.5768, "lon": -122.4175 },
+    { "id": "discovery-park", "name": "Discovery Park, West Point", "area": "Magnolia, Seattle", "lat": 47.6614, "lon": -122.4331 },
+    { "id": "golden-gardens", "name": "Golden Gardens", "area": "Ballard, Seattle", "lat": 47.6917, "lon": -122.4036 },
+    { "id": "fay-bainbridge", "name": "Fay Bainbridge Park", "area": "Bainbridge Island", "lat": 47.7024, "lon": -122.5076 },
+    { "id": "richmond-beach", "name": "Richmond Beach", "area": "Shoreline", "lat": 47.7656, "lon": -122.3862 },
+    { "id": "edmonds", "name": "Brackett's Landing", "area": "Edmonds", "lat": 47.8123, "lon": -122.3842 },
+    { "id": "point-no-point", "name": "Point No Point", "area": "Hansville, Kitsap", "lat": 47.9122, "lon": -122.5262 },
+    { "id": "possession-beach", "name": "Possession Beach", "area": "South Whidbey", "lat": 47.9061, "lon": -122.3797 },
+    { "id": "mukilteo", "name": "Mukilteo Lighthouse Park", "area": "Mukilteo", "lat": 47.9478, "lon": -122.3065 },
+    { "id": "langley", "name": "Langley Seawall Park", "area": "Langley, Whidbey", "lat": 48.0404, "lon": -122.4062 },
+    { "id": "bush-point", "name": "Bush Point", "area": "Whidbey Island", "lat": 48.0326, "lon": -122.6047 },
+    { "id": "fort-casey", "name": "Fort Casey", "area": "Admiralty Head, Whidbey", "lat": 48.1597, "lon": -122.6797 },
+    { "id": "point-wilson", "name": "Point Wilson", "area": "Fort Worden, Port Townsend", "lat": 48.1437, "lon": -122.7558 },
+    { "id": "cattle-point", "name": "Cattle Point", "area": "San Juan Island", "lat": 48.4508, "lon": -122.9625 },
+    { "id": "lime-kiln", "name": "Lime Kiln Point", "area": "San Juan Island", "lat": 48.515777, "lon": -123.152524, "panorama": true },
+    { "id": "county-park", "name": "San Juan County Park", "area": "San Juan Island", "lat": 48.5466, "lon": -123.1617 }
+  ]
+}

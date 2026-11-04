@@ -1,0 +1,12 @@
+{
+ "bbox": [
+  -123.45,
+  47.15,
+  -122.15,
+  48.85
+ ],
+ "width": 512,
+ "height": 1000,
+ "encoding": "bit i = row*width+col, LSB first; 1 = sea; row 0 is north",
+ "attribution": "Elevation: AWS Terrain Tiles (Mapzen; SRTM, GMTED, ETOPO1, NOAA). Coastline: © OpenStreetMap contributors."
+}

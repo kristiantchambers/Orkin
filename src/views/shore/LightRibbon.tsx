@@ -1,10 +1,10 @@
 import { useMemo, useRef } from 'react';
 import { useStore } from '../../state/store';
 import { sunPosition } from '../../lib/astro';
-import { DEMO_NOW, DEMO_START, HOUR, MINUTE, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
+import { clock, HOUR, MINUTE, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
 import { Icon } from '../../components/Icon';
 
-const SPAN = DEMO_NOW - DEMO_START;
+const SPAN = clock.now() - clock.start();
 const LAT = 47.31, LON = -122.53;
 
 function skyColor(alt: number) {
@@ -30,20 +30,20 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
   const { state, dispatch, visible } = useStore();
   const track = useRef<HTMLDivElement>(null);
   const cursor = state.cursor;
-  const pct = ((cursor - DEMO_START) / SPAN) * 100;
-  const atLatest = cursor >= DEMO_NOW;
+  const pct = ((cursor - clock.start()) / SPAN) * 100;
+  const atLatest = cursor >= clock.now();
 
   const gradient = useMemo(() => {
     const stops: string[] = [];
-    for (let t = DEMO_START; t <= DEMO_NOW; t += HOUR) {
-      stops.push(`${skyColor(sunPosition(t, LAT, LON).altitude)} ${(((t - DEMO_START) / SPAN) * 100).toFixed(2)}%`);
+    for (let t = clock.start(); t <= clock.now(); t += HOUR) {
+      stops.push(`${skyColor(sunPosition(t, LAT, LON).altitude)} ${(((t - clock.start()) / SPAN) * 100).toFixed(2)}%`);
     }
     return `linear-gradient(90deg, ${stops.join(', ')})`;
   }, []);
   const days = useMemo(() => {
     const out: { t: number; label: string }[] = [];
     let last = '';
-    for (let t = DEMO_START; t <= DEMO_NOW; t += HOUR) {
+    for (let t = clock.start(); t <= clock.now(); t += HOUR) {
       const k = localDayKey(t);
       if (k !== last) { if (last) out.push({ t, label: formatDay(t) }); last = k; }
     }
@@ -53,13 +53,13 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
   const setFromX = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
     const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
-    dispatch({ type: 'cursor', cursor: Math.round((DEMO_START + f * SPAN) / (5 * MINUTE)) * 5 * MINUTE });
+    dispatch({ type: 'cursor', cursor: Math.round((clock.start() + f * SPAN) / (5 * MINUTE)) * 5 * MINUTE });
   };
   const onKey = (e: React.KeyboardEvent) => {
     const step: Record<string, number> = { ArrowRight: 15 * MINUTE, ArrowLeft: -15 * MINUTE, ArrowUp: HOUR, ArrowDown: -HOUR, PageUp: 6 * HOUR, PageDown: -6 * HOUR };
     if (e.key in step) { e.preventDefault(); dispatch({ type: 'cursor', cursor: cursor + step[e.key] }); }
-    if (e.key === 'Home') { e.preventDefault(); dispatch({ type: 'cursor', cursor: DEMO_START }); }
-    if (e.key === 'End') { e.preventDefault(); dispatch({ type: 'cursor', cursor: DEMO_NOW }); }
+    if (e.key === 'Home') { e.preventDefault(); dispatch({ type: 'cursor', cursor: clock.start() }); }
+    if (e.key === 'End') { e.preventDefault(); dispatch({ type: 'cursor', cursor: clock.now() }); }
   };
   const night = sunAlt < -6;
 
@@ -74,7 +74,7 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
         </span>
         <span className="light__demo">Demo time</span>
         {!atLatest && (
-          <button className="light__now" onClick={() => dispatch({ type: 'cursor', cursor: DEMO_NOW })}>Back to now</button>
+          <button className="light__now" onClick={() => dispatch({ type: 'cursor', cursor: clock.now() })}>Back to now</button>
         )}
         <span className="light__end">{children}</span>
       </div>
@@ -84,8 +84,8 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
         role="slider"
         tabIndex={0}
         aria-label="Time of day. Drag the light to move through the week."
-        aria-valuemin={DEMO_START}
-        aria-valuemax={DEMO_NOW}
+        aria-valuemin={clock.start()}
+        aria-valuemax={clock.now()}
         aria-valuenow={cursor}
         aria-valuetext={`${formatDay(cursor)}, ${formatTimeTz(cursor)}, ${phase}`}
         onKeyDown={onKey}
@@ -93,9 +93,9 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
         onPointerMove={(e) => { if (e.buttons) setFromX(e.clientX); }}
       >
         <span className="light__band" style={{ background: gradient }} aria-hidden="true" />
-        {days.map((d) => <span key={d.t} className="light__day" style={{ left: `${((d.t - DEMO_START) / SPAN) * 100}%` }} aria-hidden="true"><span>{d.label}</span></span>)}
+        {days.map((d) => <span key={d.t} className="light__day" style={{ left: `${((d.t - clock.start()) / SPAN) * 100}%` }} aria-hidden="true"><span>{d.label}</span></span>)}
         {visible.length >= 0 && state.reports.filter((r) => r.sourceType !== 'social-repost').map((r) => (
-          <span key={r.id} className={`light__tick light__tick--${r.population}${toMs(r.observedAt) > cursor ? ' is-future' : ''}`} style={{ left: `${((toMs(r.observedAt) - DEMO_START) / SPAN) * 100}%` }} aria-hidden="true" />
+          <span key={r.id} className={`light__tick light__tick--${r.population}${toMs(r.observedAt) > cursor ? ' is-future' : ''}`} style={{ left: `${((toMs(r.observedAt) - clock.start()) / SPAN) * 100}%` }} aria-hidden="true" />
         ))}
         <span className={`light__orb${night ? ' is-moon' : ''}`} style={{ left: `${pct}%` }} aria-hidden="true" />
       </div>

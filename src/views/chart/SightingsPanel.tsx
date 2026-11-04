@@ -3,7 +3,7 @@ import type { SightingReport } from '../../data/types';
 import { useStore } from '../../state/store';
 import { Icon } from '../../components/Icon';
 import { activeFilterCount, buildSummary, countIndependent, observationKey, primaryReports } from '../../lib/reports';
-import { formatDay, localDayKey, toMs, DEMO_NOW } from '../../lib/time';
+import { formatDay, localDayKey, toMs, clock } from '../../lib/time';
 import { SightingCard } from './SightingCard';
 import { SightingDetail } from './SightingDetail';
 import { SummaryBlock } from './SummaryBlock';
@@ -27,7 +27,7 @@ export function SightingsPanel() {
     for (const r of primaries) {
       const t = toMs(r.observedAt);
       const key = localDayKey(t);
-      const label = key === localDayKey(DEMO_NOW) ? `Today · ${formatDay(t)}` : formatDay(t);
+      const label = key === localDayKey(clock.now()) ? `Today · ${formatDay(t)}` : formatDay(t);
       let g = out[out.length - 1];
       if (!g || g.key !== key) out.push((g = { key, label, items: [] }));
       g.items.push(r);
@@ -103,7 +103,7 @@ export function SightingsPanel() {
                   <button className="btn" onClick={() => dispatch({ type: 'filters', patch: { window: 'all' } })}>Show all demo days</button>
                 )}
                 {nFilters > 0 && <button className="btn btn--primary" onClick={() => dispatch({ type: 'resetFilters' })}>Reset filters</button>}
-                {cursor < DEMO_NOW && <button className="btn" onClick={() => dispatch({ type: 'cursor', cursor: DEMO_NOW })}>Return to latest</button>}
+                {cursor < clock.now() && <button className="btn" onClick={() => dispatch({ type: 'cursor', cursor: clock.now() })}>Return to latest</button>}
               </div>
             </div>
           ) : (

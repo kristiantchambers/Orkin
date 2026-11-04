@@ -1,9 +1,29 @@
 /**
- * Fixed demo clock. All relative times and playback are computed against
- * DEMO_NOW so the prototype tells a coherent story whenever it is opened.
+ * The app clock.
+ *
+ * Live mode (default): "now" is real time, refreshed by the store every poll,
+ * and the browsable window is the past 7 days (what the live feed serves).
+ *
+ * Demo mode (`?demo`): the fixed demo clock (Sat Oct 24 2026, 4:40 PM PDT)
+ * and the simulated dataset, so the prototype tells a coherent story.
  */
-export const DEMO_NOW = new Date('2026-10-24T16:40:00-07:00').getTime();
-export const DEMO_START = new Date('2026-10-20T06:00:00-07:00').getTime();
+export const DEMO_FIXED_NOW = new Date('2026-10-24T16:40:00-07:00').getTime();
+export const DEMO_FIXED_START = new Date('2026-10-20T06:00:00-07:00').getTime();
+
+export const IS_DEMO = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
+
+const LIVE_SPAN = 7 * 24 * 3_600_000;
+let liveNow = Date.now();
+
+export const clock = {
+  demo: IS_DEMO,
+  now: () => (IS_DEMO ? DEMO_FIXED_NOW : liveNow),
+  start: () => (IS_DEMO ? DEMO_FIXED_START : liveNow - LIVE_SPAN),
+  span: () => clock.now() - clock.start(),
+  /** Advance the live clock to real time (no-op in demo mode). Returns the new now. */
+  tick: (t = Date.now()) => { liveNow = t; return clock.now(); },
+};
+
 export const TZ = 'America/Los_Angeles';
 
 export const HOUR = 3_600_000;
