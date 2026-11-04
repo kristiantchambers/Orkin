@@ -23,7 +23,7 @@ export function landmarksFrom(v: Viewpoint, opts: { maxShoreM?: number; minShore
     .filter((x) => (x.landmark.kind === 'peak' ? x.distanceM < 200_000 : x.distanceM >= minShore && x.distanceM <= maxShore));
 }
 
-const kmText = (d: number) => (d < 1000 ? `${Math.max(100, Math.round(d / 100) * 100)} m` : `about ${Math.round(d / 500) / 2} km`);
+const kmText = (d: number) => (d < 950 ? `${Math.max(100, Math.round(d / 100) * 100)} m` : `about ${Math.max(1, Math.round(d / 500) / 2)} km`);
 
 /**
  * Describe a bearing/distance from the viewpoint against the nearest
