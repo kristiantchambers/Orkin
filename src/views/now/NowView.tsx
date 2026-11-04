@@ -9,7 +9,9 @@ import { SightingCard } from '../chart/SightingCard';
 import { SightingDetail } from '../chart/SightingDetail';
 import { buildConnections, observationKey } from '../../lib/reports';
 import { nowHeadline } from '../../lib/nowSummary';
-import { toMs } from '../../lib/time';
+import { formatAgo, toMs } from '../../lib/time';
+import { useHydrophones } from '../../hooks/useHydrophones';
+import { LivePlayer } from '../../components/LivePlayer';
 import { distanceM } from '../../lib/geo';
 import { LiveStatus } from './LiveStatus';
 import { BeachCard } from './BeachCard';
@@ -57,6 +59,13 @@ export default function NowView() {
       bounds: [[Math.min(...xs) - pad, Math.min(...ys) - pad], [Math.max(...xs) + pad, Math.max(...ys) + pad]] as [[number, number], [number, number]],
     };
   }, [recent, tracks, ranked, latestEver, at]);
+
+  // hydrophones where listeners flagged whale sounds in the last 45 minutes
+  const hydro = useHydrophones();
+  const heard = hydro.feeds
+    .map((feed) => ({ feed, ...(hydro.activity.get(feed.id) ?? { whaleHuman: 0, whaleMachine: 0, last: 0 }) }))
+    .filter((h) => h.whaleHuman > 0)
+    .sort((a, b) => b.last - a.last);
 
   const selected = state.selectedId ? state.reports.find((r) => r.id === state.selectedId) ?? null : null;
   const openBeach = (id: string) => {
@@ -125,6 +134,13 @@ export default function NowView() {
                   <h1 className="serif">{headline.title}</h1>
                   {headline.lines.map((l, i) => <p key={i} className={i === 0 && tracks.length ? 'now__estimate' : undefined}>{l}</p>)}
                 </header>
+
+                {heard.length > 0 && (
+                  <section className="hydro-chip" aria-label="Hydrophones">
+                    <p><strong>Calls heard on {heard.map((h) => h.feed.name).join(' and ')}</strong> · flagged {formatAgo(heard[0].last, at)} by Orcasound listeners</p>
+                    <LivePlayer feed={heard[0].feed} compact />
+                  </section>
+                )}
 
                 <section className="now__section" aria-labelledby="where-to-go">
                   <div className="now__section-head">

@@ -13,6 +13,9 @@ import { LandmarkStrip, type Skyline, type StripMark } from './LandmarkStrip';
 import { CHANCE_LABEL, lookText, windowText } from '../now/BeachCard';
 import { LiveStatus } from '../now/LiveStatus';
 import { Icon } from '../../components/Icon';
+import { LivePlayer } from '../../components/LivePlayer';
+import { useHydrophones } from '../../hooks/useHydrophones';
+import { nearestFeed } from '../../data/providers/orcasound';
 
 const skylineCache = new Map<string, Promise<Skyline>>();
 function loadSkyline(id: string) {
@@ -48,6 +51,7 @@ export default function BeachView() {
   const [skyline, setSkyline] = useState<Skyline | null>(null);
   const [center, setCenter] = useState<number | null>(null);
   const at = outlook.at;
+  const hydro = useHydrophones();
 
   useEffect(() => {
     if (!beach) return;
@@ -130,6 +134,10 @@ export default function BeachView() {
     return m ? { bearing: m.bearing, d: m.distanceM, what: 'the latest report' } : null;
   })();
 
+  const near = nearestFeed(hydro.feeds, beach.lat, beach.lon);
+  const nearHydro = near && near.distanceM < 25_000 ? near : null;
+  const hydroAct = nearHydro ? hydro.activity.get(nearHydro.feed.id) : undefined;
+
   const facing = compass.heading ?? center ?? target?.bearing ?? seaFacing(beach);
   const turn = compass.heading !== null && target ? turnInstruction(compass.heading, target.bearing) : null;
   const sortedBeaches = geo.pos
@@ -199,6 +207,13 @@ export default function BeachView() {
             </div>
           )}
         </section>
+
+        {nearHydro && (
+          <section className="hydro-chip" aria-label="Nearest hydrophone">
+            <p><strong>Nearest hydrophone: {nearHydro.feed.name}</strong>, {distanceLabel(nearHydro.distanceM)} away{hydroAct?.whaleHuman ? ` · calls flagged ${formatAgo(hydroAct.last, at)}` : ''}. You may hear them before you see them.</p>
+            <LivePlayer feed={nearHydro.feed} compact />
+          </section>
+        )}
 
         <section className="beach__links">
           {beach.panorama && (

@@ -11,6 +11,7 @@ import { alertKey, alertText, matchesRule } from '../../src/lib/alerts.ts';
 import { primaryReports } from '../../src/lib/reports.ts';
 import type { WaterMask } from '../../src/lib/waterMask.ts';
 import type { Store } from './store.ts';
+import type { SightingReport } from '../../src/data/types.ts';
 import type { PushResult, PushSubscriptionJSON } from './webpush.ts';
 
 const REPEAT_MS = 2 * 3_600_000;
@@ -18,6 +19,8 @@ const REPEAT_MS = 2 * 3_600_000;
 export interface Deps {
   store: Store;
   fetchFeed: () => Promise<unknown>;
+  /** Extra already-normalized reports (Orcasound listener flags). Failures are ignored. */
+  fetchHydrophones?: () => Promise<SightingReport[]>;
   geo: () => Promise<{ mask: WaterMask; beaches: Beach[] }>;
   push: (sub: PushSubscriptionJSON, data: unknown) => Promise<PushResult>;
   now?: number;
@@ -35,7 +38,8 @@ export async function fetchAcartia(token?: string): Promise<unknown> {
 export async function runOnce(d: Deps) {
   const now = d.now ?? Date.now();
   const raw = await d.fetchFeed();
-  const reports = normalizeAcartiaResponse(raw);
+  const hydro = d.fetchHydrophones ? await d.fetchHydrophones().catch(() => []) : [];
+  const reports = [...normalizeAcartiaResponse(raw), ...hydro];
   // keep each source record next to its normalized report
   const byRef = new Map((raw as AcartiaRecord[]).map((r) => [String(r.entry_id ?? r.ssemmi_id), r]));
   await d.store.upsertSightings(reports.map((r) => ({ report: r, raw: byRef.get(r.id.replace(/^acartia:/, '')) ?? null })), new Date(now).toISOString());

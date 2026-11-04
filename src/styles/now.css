@@ -171,3 +171,10 @@
   .app__shore { bottom: var(--tabbar-h); }
   .toasts { bottom: calc(var(--tabbar-h) + 8px) !important; }
 }
+
+/* live hydrophone player */
+.live-player { display: flex; flex-direction: column; gap: 6px; }
+.live-player__row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.live-player__spec { width: 100%; height: 72px; border-radius: 10px; background: #060e1a; image-rendering: pixelated; }
+.hydro-chip { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid rgba(47, 111, 120, 0.35); background: rgba(47, 111, 120, 0.06); font-size: var(--fs-sm); }
+.hydro-chip p { margin: 0; }

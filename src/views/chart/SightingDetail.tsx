@@ -7,6 +7,9 @@ import { formatAgo, formatDuration, formatFull, toMs } from '../../lib/time';
 import { useStore } from '../../state/store';
 import { kinFor } from '../../data/kin';
 import { FinPortrait } from '../shore/StorySheet';
+import { LivePlayer } from '../../components/LivePlayer';
+import { useHydrophones } from '../../hooks/useHydrophones';
+import { nearestFeed } from '../../data/providers/orcasound';
 
 function MiniReport({ r, onOpen, note }: { r: SightingReport; onOpen: () => void; note?: string }) {
   return (
@@ -35,6 +38,10 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
   const bookmarked = state.prefs.bookmarks.includes(report.id);
   const cluster = report.duplicateClusterId ? duplicates.length + 1 : 1;
   const sameGroup = report.groupId ? primaryReports(all.filter((x) => x.groupId === report.groupId)).length : 0;
+  // a hydrophone report gets the nearest live hydrophone (within 12 km) to listen to
+  const { feeds } = useHydrophones();
+  const near = report.sourceType === 'hydrophone' && !report.isSimulated ? nearestFeed(feeds, report.latitude, report.longitude) : null;
+  const listenFeed = near && near.distanceM < 12_000 ? near.feed : null;
 
   return (
     <article className="detail" aria-labelledby="detail-title">
@@ -61,6 +68,7 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
       </header>
 
       <blockquote className="detail__quote serif">“{report.excerpt}”</blockquote>
+      {listenFeed && <div className="detail__listen"><LivePlayer feed={listenFeed} compact /></div>}
 
       <dl className="facts">
         <div><dt>Observed</dt><dd>{formatFull(observed)}</dd></div>

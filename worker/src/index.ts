@@ -11,6 +11,7 @@
 import { d1Store, type Store } from './store.ts';
 import { fetchAcartia, fetchArchive, refreshHistory, runOnce } from './pipeline.ts';
 import { sendPush, type Vapid } from './webpush.ts';
+import { detectionsToReports, fetchDetections, fetchFeeds } from '../../src/data/providers/orcasound.ts';
 import { createWaterMask, type WaterMask, type WaterMaskMeta } from '../../src/lib/waterMask.ts';
 import type { Beach } from '../../src/lib/beachScore.ts';
 
@@ -112,6 +113,10 @@ export default {
     const result = await runOnce({
       store: d1Store(env.DB),
       fetchFeed: () => fetchAcartia(env.ACARTIA_TOKEN),
+      fetchHydrophones: async () => {
+        const [feeds, dets] = await Promise.all([fetchFeeds(), fetchDetections()]);
+        return detectionsToReports(dets, feeds);
+      },
       geo: () => loadGeo(env.SITE_URL),
       push: (sub, data) => (vapid ? sendPush(sub, data, vapid) : Promise.resolve('failed' as const)),
     });

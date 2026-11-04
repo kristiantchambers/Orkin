@@ -5,6 +5,9 @@
  * caches the feed, holds the API key and sends push alerts), otherwise straight
  * from Acartia's public, CORS-open `/sightings/current` endpoint.
  *
+ * Orcasound listener flags (human "whale" detections) are merged in as
+ * acoustic reports; the Worker does the same server-side when it is used.
+ *
  * Monthly history is counted from Acartia's full sighting archive (through
  * the Worker, which holds the token; otherwise the illustrative year). Listening
  * stations have no live source yet, so they still come from the simulated
@@ -16,6 +19,26 @@ import { aggregateMonthly } from '../../lib/history';
 import { STATIONS } from '../mock/stations';
 import { SIMULATED_HISTORY } from '../mock/history';
 import type { MonthlyRecord, SightingReport } from '../types';
+import { detectionsToReports, fetchDetections, fetchFeeds, type HydrophoneDetection, type HydrophoneFeed } from './orcasound';
+
+/** Latest Orcasound snapshot, refreshed with each sightings poll (for "calls heard" chips and players). */
+export interface HydrophoneSnapshot { feeds: HydrophoneFeed[]; detections: HydrophoneDetection[]; at: number }
+let hydro: HydrophoneSnapshot = { feeds: [], detections: [], at: 0 };
+export const getHydrophones = () => hydro;
+let feedsCache: Promise<HydrophoneFeed[]> | null = null;
+
+async function loadHydrophones(signal?: AbortSignal): Promise<SightingReport[]> {
+  try {
+    feedsCache ??= fetchFeeds();
+    feedsCache.catch(() => { feedsCache = null; });
+    const [feeds, detections] = await Promise.all([feedsCache, fetchDetections(signal)]);
+    hydro = { feeds, detections, at: Date.now() };
+    return detectionsToReports(detections, feeds);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    return []; // hydrophones are a bonus; never block the sightings
+  }
+}
 
 export const ORKIN_API: string | null = (import.meta.env.VITE_ORKIN_API as string | undefined)?.replace(/\/$/, '') || null;
 
@@ -40,6 +63,8 @@ export function createLiveProvider(): SightingsProvider {
     },
     async listSightings(q, signal) {
       let reports: SightingReport[];
+      // started in parallel; never rejects (an abort just yields nothing)
+      const hydrophoneReports = loadHydrophones(signal).catch(() => [] as SightingReport[]);
       if (ORKIN_API) {
         const res = await fetch(`${ORKIN_API}/api/sightings?since=${encodeURIComponent(q.since)}`, { signal });
         if (!res.ok) throw new Error(`Orkin API answered ${res.status}`);
@@ -49,6 +74,7 @@ export function createLiveProvider(): SightingsProvider {
         if (!res.ok) throw new Error(`Acartia answered ${res.status}`);
         reports = normalizeAcartiaResponse(await res.json());
       }
+      if (!ORKIN_API) reports = [...reports, ...(await hydrophoneReports)];
       const since = Date.parse(q.since);
       const until = Date.parse(q.until);
       return reports.filter((r) => {

@@ -39,10 +39,10 @@ export const DATA_SOURCES: DataSource[] = [
     id: 'orcasound',
     name: 'Orcasound',
     kind: 'Hydrophone network',
-    statuses: ['via-acartia', 'potential-integration'],
+    statuses: ['connected', 'via-acartia'],
     url: 'https://www.orcasound.net',
-    description: 'A hydrophone network with live listening. Orkin’s Listening view links to it for real audio and keeps its own visuals simulated.',
-    proposedIntegration: 'Use detection data only through channels Orcasound publishes or approves, labelling machine and human review clearly.',
+    description: 'A hydrophone network with live listening. Orkin plays its live streams, shows recent listener and OrcaHello flags, and turns listener flags of whale sounds into acoustic reports.',
+    proposedIntegration: 'Connected through Orcasound’s public feeds and detections API and its live HLS streams. Machine (OrcaHello) flags are shown as activity only; listener flags are labelled as listener flags, not expert identifications.',
   },
   {
     id: 'orca-network',
