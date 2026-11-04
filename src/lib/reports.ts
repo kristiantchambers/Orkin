@@ -13,7 +13,7 @@ export const TIME_WINDOWS: { id: TimeWindow; label: string; ms: number }[] = [
   { id: '12h', label: 'Past 12 hours', ms: 12 * HOUR },
   { id: '24h', label: 'Past 24 hours', ms: 24 * HOUR },
   { id: '3d', label: 'Past 3 days', ms: 72 * HOUR },
-  { id: 'all', label: 'All demo days', ms: Infinity },
+  { id: 'all', label: 'Whole week', ms: Infinity },
 ];
 
 export interface Filters {

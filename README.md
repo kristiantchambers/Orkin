@@ -2,11 +2,9 @@
 
 *Follow their stories through the sea.*
 
-Orkin is a prototype for following orca sightings around the Salish Sea, made for shore-based watchers around Tacoma, Point Defiance, Vashon Island and Seattle. The name blends *orca* and *kin*.
+Orkin tells shore-based watchers around the Salish Sea three things: **are orcas around, which way are they heading, and which beach should I go to, and where do I look?** The name blends *orca* and *kin*.
 
-**The Shoreline Window.** Orkin opens on the real view from a public beach (Owen Beach at Point Defiance by default) at the real time of day. Sighting reports sit on the water at their true bearing and distance, a compass ribbon tells you where to look, and you move through the week by dragging the light. **The Living Chart** is an Admiralty-chart-style overview with the full report list, filters and details.
-
-> **Every report, count and detection in Orkin is simulated demo data.** Places, terrain, depths and the sky are real; the sightings are not. No live source is connected (see *Sources* in the app).
+> **Live data.** Orca reports come from [Acartia](https://acartia.io), the Salish Sea cetacean data cooperative, which pools Orca Network, Orcasound, Whale Alert and other reporters. "Where to go" windows are **Orkin's own estimates** from those reports, labelled as such everywhere. Add `?demo` for the original simulated week and its fixed clock.
 
 ## Run it
 
@@ -14,35 +12,57 @@ Requires Node 20+.
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:5173  (live reports)
+                   # http://localhost:5173/?demo  (simulated week)
 ```
 
 ```bash
-npm run build      # type-check + production build
-npm test           # astronomy and geodesy tests (USNO reference values)
-npm run check:data # every report and every possible group link stays over water
+npm run build      # type-check + production build (installable PWA)
+npm test           # normalizer, projection, beach ranking, push crypto, astronomy, geodesy
+npm run check:data # simulated reports and links over water; beaches at the water's edge
+npm run build:sightlines  # re-bake beach skylines + water mask from data/ (offline)
 ```
 
-No API keys or paid services. All terrain, imagery and chart data the app needs is baked into `public/`. Live OpenFreeMap tiles and AWS Terrain Tiles hillshade are optional extras on the chart; without them it falls back to its baked layers.
+No API keys are needed for the app. It reads Acartia's public feed directly. The optional **Orkin Worker** (`worker/`, Cloudflare) caches the feed, holds an Acartia token and sends **push alerts** when the app is closed. See [`worker/README.md`](worker/README.md).
 
-URL switches for testing: `?vantage=lincoln-park` (or `point-robinson`, `lime-kiln`), `?nowebgl` (simulate no WebGL), `?offline` (chart without remote tiles), `?demoError` (error state once). `dev/pano.html?t=…&yaw=…&fov=…&v=…` renders the panorama alone.
+URL switches: `?demo` (simulated data, fixed clock), `?vantage=<id>` (panorama beach), `?nowebgl`, `?offline`, `?demoError` (demo only).
 
 ## What's inside
 
-### Shoreline (front door)
-The shoreline is a **painted panorama built from real terrain**, not a 3D scene: one full-screen WebGL 2 shader paints every pixel from ridgelines traced out of the elevation data.
+### Now (front door)
+- **A live headline.** For example: *"Bigg's killer whales (T37As, T99s) northbound, 2.5 km S of Admiralty Head, 12 min ago."* It shows when the feed last updated.
+- **The map.** Recent reports fade with age. Each report with a stated or tracked heading gets a **projected stretch of water**, the water the group could reach now, in 30 minutes, in 1 hour and in 2 hours. Beaches are coloured by their outlook.
+- **Where to go.** Beaches are ranked by whether the group could pass within view in the next two hours. Each card gives a window ("2:30–4:15 PM"), the distance, and where to look in landmark terms ("just left of Port Ludlow, about 2 km out"). With location on, beaches are sorted by distance from you.
 
-- **Real ridgelines.** `scripts/build-panorama.mjs` casts a ray every 0.025° of bearing from the vantage out to 300 km over USGS 3DEP elevation (near and mid tiers) and a 150–200 km far tier, with Earth curvature and refraction. Land along each ray is binned into nine distance bands, each keeping its ridge angle, where it meets the water, the hillside's surface normal, and whether the orthoimagery reads as forest or built-up. That is how Vashon, Maury, the Kitsap shore, the Olympics and Mount Rainier appear where they really are.
-- **Painted, with a few declared liberties.** Distant ridges (beyond about 2 km) are drawn up to 1.6× taller than life, as panorama painters do; bearings and everything on the water are exact. Conifer crowns are added along forested ridgelines (the DEM is bare earth), and the hillside light comes from the real terrain normal and the real sun.
-- **Real light, illustrative weather.** The sun and moon (with its phase) are positioned from tested algorithms (NOAA solar, Meeus lunar). Palettes follow the solar altitude from noon through golden hour, blue hour and night. The week's weather (fog mornings, an overcast day, a clear one, broken cloud) is an **illustrative sequence**, labelled as such next to the time.
-- **Water that behaves.** The calm Sound mirrors the land and sky beyond each point, broken by ripples near you and by breeze lanes further out. It has a glitter path under the sun or moon, mist banks that pool against the shores, and at night the town lights from built-up shoreline with their reflections.
-- **A little life.** The Point Defiance–Tahlequah ferry crosses between the real terminals on an **illustrative schedule** (not the WSF timetable), with lit windows after dark. A few gulls loaf about off the beach by day.
-- **Reports in the view.** Restrained pins and soft painted washes on the water, sized to each report's location uncertainty. A compass ribbon summarizes them, for example *"3 reports · N · 1–2 km · 22 min ago"*, and a generated headline tells the story relative to where you stand.
-- **Drag the light.** A thin time ribbon colored by the real sky over the week. It works with a pointer or the keyboard, and has play/pause and *Back to now*.
-- **Story sheet.** A paper-and-ink sheet with the excerpt, facts, distance and direction from you, the group's week, and **Kin**: pod and family context with illustrated fin and saddle portraits.
-- **Binoculars.** *Look through binoculars* turns and zooms to the report and paints a clearly labeled **artistic impression**: a pod sized to the report surfacing in a staggered rhythm (blows, backs, tall male and swept female fins, white water and broken reflections). Orcas are never drawn anywhere except the reported location, and only in this labeled mode.
-- **Four vantages.** Owen Beach, Point Robinson, Lincoln Park and Lime Kiln Point, chosen with a picker.
-- **Light to run.** About 1.5 MB of baked profile per vantage and no 3D engine. Resolution is capped, rendering pauses when the tab is hidden or another view is open, and reduced-motion users get still frames.
+### How the estimate works (`src/lib/projection.ts`, `src/lib/beachScore.ts`)
+- **Heading.** Taken only from what the reporter wrote (*southbound*, *NB quickly*, *WNW bound*), or from the group's last two reports. Milling or no direction gives a widening area, not a path.
+- **Pace.** A typical range per population (Southern Residents 5–10 km/h, Bigg's 3–11 km/h), adjusted for words like *quickly* or *slowly*. The range is shown in the UI as an assumption.
+- **Path.** Dead reckoning that **follows the water**. At each step it keeps the heading where it can and bends with the channel, preferring open water over bays (a water mask baked from the relief data).
+- **Visibility.** Each beach has a baked distance to the first land for every degree of bearing. A spot counts as visible if it is within about 6 km (about 3 km for a "likely") and nothing blocks the sightline. Islands do.
+- **Tested against real passes.** On Nov 2, 2026, T37As and T99s were reported northbound off Mutiny Bay. Orkin's estimate put Bush Point first, with a window of 2:30–4:15 PM. They were reported off Bush Point at 2:40 PM (`tests/live.test.ts`).
+
+### Beaches
+- **21 public shore access points**, from Titlow to San Juan County Park (`src/data/beaches.json`).
+- **A landmark strip.** A thin SVG skyline drawn from real elevation data, with named shores, islands and peaks at their true bearings, and the reports and estimates marked on the water. It is drawn 5× taller than life; bearings are exact.
+- **"I'm at a beach"** uses geolocation to pick the beach you're on. **"Point my phone"** uses the compass (with iOS permission and magnetic declination handled) to show a big arrow: *Turn 20° left*.
+- **"Painted view from here"** opens the original WebGL panorama for the four beaches that have it. It is kept as a secondary mode.
+
+### Alerts
+- **Beach rules.** For example: "tell me when orcas could pass Bush Point or Point Wilson", with a population filter, likely-only or possible-too, and quiet hours.
+- **Calm notices.** One per group per beach, never more than once every 2 hours, never for a window after dark. The wording never urges anyone to rush.
+- **When they arrive.** In the app while it is open. With the Worker, through Web Push when it is closed.
+
+### Phone-first PWA
+- A bottom tab bar (Now · Beaches · Alerts · More), an installable manifest and icons.
+- A service worker caches the shell and baked geodata so the strip works offline at the beach. It never caches live reports.
+
+### Data handling (`src/data/providers/acartia.ts`)
+- **Orcas only, with provenance.** Only orca records are kept. Each keeps its contributor (e.g. Orca Network) and Acartia reference.
+- **No names.** Observer names are stripped.
+- **Nothing invented.**
+  - Population and pod are set only when stated (J/K/L pod, SRKW, Bigg's T-numbers).
+  - Hydrophone reports are marked acoustic, with a wide area.
+  - Reports are linked into one group **only when reporters name the same animals**, never by proximity.
 
 ### Chart (the Living Chart)
 - Paper, sepia relief, and **watercolor depth washes baked from real bathymetry**. It has engraved isobaths (10–200 m), land contours, sparse soundings, an ink coastline with classic offset waterlines, serif labels and a compass rose.
@@ -50,7 +70,7 @@ The shoreline is a **painted panorama built from real terrain**, not a 3D scene:
 - Everything from the data view is kept: filters, an empty state, deduplication (*"18 reports · 15 independent observations"*), full report detail, bookmarks and simulated new reports. If tiles fail it shows an offline chart; without WebGL, a simplified SVG map plus the list.
 
 ### Patterns · Listening · Sources
-These pages are restyled on paper. **Patterns** shows a year of illustrative data, with a palette checked for color-vision deficiency on the paper surface. **Listening** has simulated hydrophones and an opt-in synthetic ambient sound. **Sources** is an honest overview: every real organization is *Not connected*.
+These pages are restyled on paper. **Patterns** shows a year of illustrative data, with a palette checked for color-vision deficiency on the paper surface. **Listening** has simulated hydrophones and an opt-in synthetic ambient sound. **Sources** shows what is really connected (Acartia, and Orca Network and Orcasound through it) and what is not.
 
 ## Data and assets (all public domain or open license)
 
@@ -61,6 +81,8 @@ These pages are restyled on paper. **Patterns** shows a year of illustrative dat
 | Elevation outside the US, bathymetry | AWS Terrain Tiles (Mapzen; SRTM, GMTED, ETOPO1, NOAA, CDEM…) | Open, attribution | `data/salish-relief.*`, `public/chart/*` |
 | Coastline / sea mask | © OpenStreetMap contributors (via OpenFreeMap / OpenMapTiles) | ODbL | `src/data/offline/salish-water.json`, chart layers |
 | Chart base tiles (optional, live) | OpenFreeMap, © OpenMapTiles, © OSM | ODbL / free | runtime |
+| Orca sightings (live) | Acartia data cooperative (Orca Network, Orcasound, Whale Alert, …) | Creative Commons, per Acartia's community guidelines | runtime; `tests/fixtures/acartia-current.json` (observer names removed) |
+| Beach skylines, water mask | Derived from the relief data above | as above | `public/beaches/*`, `public/geo/*` (`npm run build:sightlines`) |
 | Fonts | Cormorant Garamond, Inter (via Fontsource) | SIL OFL | npm |
 
 Approximations, flagged where they occur: sea cells without source bathymetry are inpainted from neighboring depths (`data/salish-relief.json`). Canadian land has no public-domain imagery, so it is colored by elevation. Terrain beyond about 18 km is coarse.
@@ -70,17 +92,20 @@ Approximations, flagged where they occur: sea cells without source bathymetry ar
 
 ## Design notes
 
-- **Experience first, data one click away.** The shoreline answers the shore-watcher's question ("is anything out there, and where should I look?"). The chart holds everything else.
-- **Honest by construction.** Every record has `isSimulated`. There is a persistent *Demo data* badge and "demo time" labels, simulated source names and references, and an *Artistic impression* label on every orca rendering. The app never shows a live position.
-- **No invented geography.** Terrain, coastlines and depths come from public datasets, and approximations are documented. `npm run check:data` verifies report positions and every possible group link over water.
+- **Answer the decision, not the scenery.** The front door answers "is it worth going, where, and when?"; the beach view answers "where do I look?". The chart holds everything else.
+- **Honest by construction.** Real reports are shown as reported, with their age, source and precision. Every projection is labelled an estimate with its assumptions. Every record has `isSimulated`; demo mode keeps its *Demo data* badge and labels. Orca renderings in the panorama stay labelled *Artistic impression*.
+- **No invented geography.** Terrain, coastlines and depths come from public datasets, and approximations are documented. `npm run check:data` verifies simulated report positions, every possible group link over water, and that every beach sits at the water's edge with open water in view.
 - **Typography.** Cormorant Garamond for the editorial voice, Inter for data. Paper (#f1ebdf) and ink (#1c2330) on the chart and pages. Ivory type over the scene, with soft scrims for legibility.
 
 ## Limitations
 
-- All sightings, history and detections are simulated, and the demo clock is fixed (Sat Oct 24 2026, 4:40 PM PDT).
+- "Where to go" is an estimate. Whales turn, forage, split up and go quiet; a window is a reason to look, not a promise.
+- Acartia records give a position and free text. Direction and identity are parsed from the text, so unusual phrasing can be missed (Orkin then shows no heading rather than guessing).
+- Patterns and Listening still use illustrative data; demo mode (`?demo`) keeps the fixed clock (Sat Oct 24 2026, 4:40 PM PDT) and simulated week.
+- The water mask and skylines come from ~190 m relief cells: very narrow passages (e.g. Deception Pass) are coarse.
 - The panorama is an illustration of real geography, not a photograph. Distant ridges are drawn up to 1.6× taller than life. Trees are inferred from imagery, and land within a few metres of the viewer is simplified. Canadian land has no public-domain imagery, so it gets no forest or lights.
-- Weather is an illustrative sequence for the demo week, not observed.
+- The panorama's weather is an illustrative sequence, not observed.
 - I only tested in headless software rendering, which exercises the same WebGL 2 shader but can't measure GPU frame rate. The resolution is capped and rendering pauses when hidden, but expect to tune it on real phones.
-- Alerts are in-page "Demo alert" messages only. Baked assets total about 18 MB and are lazy-loaded per vantage.
+- Push alerts need the Worker deployed (Cloudflare account, D1, VAPID keys); without it alerts fire only while Orkin is open.
 
-See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for replacing the mock provider with authorized feeds.
+See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for the provider contract and adding more feeds.

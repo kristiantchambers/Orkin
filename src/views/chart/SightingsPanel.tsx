@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { SightingReport } from '../../data/types';
-import { useStore } from '../../state/store';
+import { useStore, IS_DEMO } from '../../state/store';
 import { Icon } from '../../components/Icon';
 import { activeFilterCount, buildSummary, countIndependent, observationKey, primaryReports } from '../../lib/reports';
 import { formatDay, localDayKey, toMs, clock } from '../../lib/time';
@@ -64,19 +64,19 @@ export function SightingsPanel() {
             </p>
           )}
         </div>
-        <div className="spanel__sim">
+        {IS_DEMO && <div className="spanel__sim">
           <button className="btn btn--sm" onClick={simulateReport} disabled={status !== 'ready' || remainingSimulated === 0} title="Inserts a predefined simulated report">
             <Icon name="sparkle" size={14} /> Simulate new report
           </button>
           <span className="note">{remainingSimulated > 0 ? `Demo action · ${remainingSimulated} left` : (
             <button className="linkish" onClick={resetSimulation}>Demo action · reset</button>
           )}</span>
-        </div>
+        </div>}
       </div>
 
       {status === 'loading' && (
         <div className="spanel__loading" aria-busy="true" aria-live="polite">
-          <span className="sr-only">Loading demo reports…</span>
+          <span className="sr-only">Loading reports…</span>
           {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" />)}
         </div>
       )}
@@ -100,7 +100,7 @@ export function SightingsPanel() {
               </p>
               <div className="empty__actions">
                 {state.filters.window !== 'all' && (
-                  <button className="btn" onClick={() => dispatch({ type: 'filters', patch: { window: 'all' } })}>Show all demo days</button>
+                  <button className="btn" onClick={() => dispatch({ type: 'filters', patch: { window: 'all' } })}>{IS_DEMO ? 'Show all demo days' : 'Show the whole week'}</button>
                 )}
                 {nFilters > 0 && <button className="btn btn--primary" onClick={() => dispatch({ type: 'resetFilters' })}>Reset filters</button>}
                 {cursor < clock.now() && <button className="btn" onClick={() => dispatch({ type: 'cursor', cursor: clock.now() })}>Return to latest</button>}
@@ -128,7 +128,7 @@ export function SightingsPanel() {
             ))
           )}
           <p className="note spanel__foot">
-            Times shown in Pacific time against a fixed demo clock. All reports are simulated.
+            {IS_DEMO ? 'Times shown in Pacific time against a fixed demo clock. All reports are simulated.' : 'Times shown in Pacific time. Live reports via Acartia; positions are as reported, not where the whales are now.'}
           </p>
         </>
       )}

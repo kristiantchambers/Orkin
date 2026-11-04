@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { SightingReport } from '../../data/types';
-import { SPEEDS, useStore } from '../../state/store';
+import { IS_DEMO, SPEEDS, useStore } from '../../state/store';
 import { Icon } from '../../components/Icon';
 import { TIME_WINDOWS } from '../../lib/reports';
 import { clock, HOUR, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
@@ -50,7 +50,7 @@ export function Timeline({ reports, compact, variant = 'default' }: { reports: S
             {formatDay(cursor)} · {formatTimeTz(cursor)}
           </span>
           <span className="timeline__status">
-            <span className="tag tag--demo">Demo time</span>
+            {IS_DEMO && <span className="tag tag--demo">Demo time</span>}
             <span className="muted">{atLatest ? 'Latest' : playing ? 'Replaying' : 'Paused in the past'}</span>
           </span>
         </div>
@@ -95,7 +95,7 @@ export function Timeline({ reports, compact, variant = 'default' }: { reports: S
           value={cursor}
           onChange={(e) => dispatch({ type: 'cursor', cursor: Number(e.target.value) })}
           onPointerDown={() => playing && dispatch({ type: 'play', playing: false })}
-          aria-label="Selected demo time"
+          aria-label={IS_DEMO ? 'Selected demo time' : 'Selected time'}
           aria-valuetext={`${formatDay(cursor)}, ${formatTimeTz(cursor)}`}
         />
       </div>

@@ -11,6 +11,7 @@ import { routeBetween } from '../src/lib/routing.ts';
 import { STATIONS } from '../src/data/mock/stations.ts';
 // @ts-ignore - plain JS helper
 import { inWater } from './geo-check-lib.mjs';
+import { readFileSync } from 'node:fs';
 
 const all = [...SIMULATED_SIGHTINGS, ...SIMULATED_INCOMING];
 const problems: string[] = [];
@@ -51,8 +52,25 @@ for (const [g, list] of groups) {
   }
 }
 console.log(`${all.length} reports, ${groups.size} groups, ${segments} connection segments checked.`);
+
+// ── beaches: at the water's edge, with open water in view ──
+const { beaches } = JSON.parse(readFileSync(new URL('../src/data/beaches.json', import.meta.url), 'utf8')) as { beaches: { id: string; lat: number; lon: number }[] };
+const baked = JSON.parse(readFileSync(new URL('../public/beaches/index.json', import.meta.url), 'utf8')) as { beaches: { id: string; firstLandM: number[] }[] };
+for (const b of beaches) {
+  let nearWater = false;
+  for (let r = 0; r <= 300 && !nearWater; r += 50) {
+    for (let a = 0; a < 360; a += 20) {
+      if (inWater([b.lon + (r / 111_320 / Math.cos((b.lat * Math.PI) / 180)) * Math.sin((a * Math.PI) / 180), b.lat + (r / 111_320) * Math.cos((a * Math.PI) / 180)])) { nearWater = true; break; }
+    }
+  }
+  if (!nearWater) problems.push(`beach ${b.id}: no water within 300 m of its position`);
+  const bk = baked.beaches.find((x) => x.id === b.id);
+  if (!bk) problems.push(`beach ${b.id}: not baked (run npm run build:sightlines)`);
+  else if (bk.firstLandM.filter((d) => d >= 1000).length < 40) problems.push(`beach ${b.id}: less than 40° of open water in view`);
+}
+console.log(`${beaches.length} beaches checked.`);
 if (problems.length) {
   console.error(problems.map((p) => ' ✗ ' + p).join('\n'));
   process.exit(1);
 }
-console.log('✓ all simulated data checks passed');
+console.log('✓ all data checks passed');

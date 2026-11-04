@@ -1,6 +1,24 @@
-# Replacing the mock provider with authorized feeds
+# Data providers and feeds
 
-Orkin's interface reads data only through the provider interface in `src/data/providers/types.ts`. Today the only implementation is `mockProvider.ts`, which serves simulated records with a small artificial delay. This note describes what a real adapter would need.
+Orkin's interface reads data only through the provider interface in `src/data/providers/types.ts`. There are two implementations:
+
+- `liveProvider.ts` (default): real orca reports from **Acartia**. It reads the Orkin Worker's `/api/sightings` when `VITE_ORKIN_API` is set, otherwise Acartia's public, CORS-open `GET https://acartia.io/api/v1/sightings/current`, which returns the past 7 days. Normalization lives in `acartia.ts` and is shared with the Worker.
+- `mockProvider.ts` (`?demo`): the simulated week, with a small artificial delay.
+
+## Acartia
+
+- **Access.** `/sightings/current` is public. With an account, *Dashboard → Your Active Tokens → Create Token* gives a token for `/sightings` and `/sightings/trusted` (Bearer header). It belongs in the Worker as a secret (`ACARTIA_TOKEN`), never in the app.
+- **Terms.** Use is governed by Acartia's community guidelines and the Creative Commons license on the location data. Orkin credits Acartia and each report's original contributor.
+- **Record shape** (observed Nov 2026; Acartia does not document it): `created` (UTC, no zone), `latitude`, `longitude`, `type` ("Orca", "Southern Resident Orca", "Humpback", …), `no_sighted`, `trusted`, `data_source_entity`, `data_source_comments` ("[Orca Network] Biggs T37As and T99s NB quickly (Observer)"), `entry_id`, `ssemmi_id`.
+- **Normalization rules** (`acartia.ts`, tested in `tests/live.test.ts`):
+  - Orcas only.
+  - Contributor from the `[…]` tag; observer names in trailing parentheses are removed.
+  - Direction only from stated words or abbreviations; the last one stated wins; "after milling" is history.
+  - Population and pod only when stated (J/K/L pod, SRKW, Bigg's/transient, T-numbers).
+  - Hydrophone reports become `acoustic-range` (5 km).
+  - Precision: "approximate" text gives `general-area` (3 km); otherwise `approximate` (1 km).
+  - Verification: `unverified` unless several contributors report the same observation.
+  - Reports that name the same animals (overlapping matrilines or pods, at most 12 h apart) share a `groupId`. Unidentified reports are never linked.
 
 ## The contract
 
@@ -29,13 +47,13 @@ Each adapter normalizes its source into `SightingReport` (see `src/data/types.ts
 3. **Attribution.** How the partner wants to be credited and linked.
 4. **Update model.** Polling interval, webhooks, or a delayed or aggregated feed for sensitive data.
 
-## Candidate sources (none connected)
+## Other candidate sources (not connected directly)
 
 | Source | Likely path | Notes |
 |---|---|---|
 | The Whale Museum | Partner agreement / export | Historical archive and hotline reports |
-| Orcasound | Published or partner-approved detection data | Keep machine vs human review explicit; link to live listening |
-| Orca Network | Permission to ingest compiled reports | Preserve links back to original reports |
+| Orcasound | Already reaches Orkin via Acartia (human-heard hydrophone reports); OrcaHello machine detections when a public API exists | Keep machine vs human review explicit; link to live listening |
+| Orca Network | Already reaches Orkin via Acartia | Credited on every report |
 | Ocean Wise | Partner agreement | Possibly delayed or aggregated data for public display |
 | Reddit | Official Data API only, under its terms | Reviewed use case; respect community rules; no scraping |
 | Facebook groups | Not planned | No automated collection; invite direct submissions with consent instead |
@@ -63,4 +81,10 @@ New vantages are added in `src/data/vantages.json` and baked with `npm run bake:
 
 ## Alerts
 
-Alert rules are currently stored in `localStorage` and shown only as in-page "Demo alert" messages. Real alerts would need a server, explicit user consent, a notification permission request at the moment it's needed, quiet hours, and wording that never urges people to rush to a location.
+Beach alert rules (`BeachAlertRule` in `src/state/prefs.ts`) live in `localStorage`. While Orkin is open, `useAlertWatcher` checks each outlook. With the Worker deployed, the rules and a Web Push subscription are sent to `/api/subscribe`, and the Worker's cron sends the same notices (`src/lib/alerts.ts`).
+
+The notices follow these rules:
+- Notification permission is requested only when a rule is saved.
+- One notice per group per beach, at most once every 2 hours.
+- None after dark, and quiet hours are respected.
+- The wording says "could pass" and "an estimate" and never urges anyone to rush.

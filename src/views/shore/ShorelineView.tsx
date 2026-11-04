@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Panorama, PanoManifest } from '../../shoreline/panorama/Panorama';
-import { useStore } from '../../state/store';
+import { IS_DEMO, useStore } from '../../state/store';
 import { hasWebGL, useIsMobile, usePageVisible, useReducedMotion } from '../../hooks/media';
 import { DIRECTION_DEG, isAreaPrecision } from '../../lib/labels';
 import { compassPoint, distanceLabel } from '../../lib/geo';
@@ -352,7 +352,7 @@ export function ShorelineView() {
           {summary && !state.binocular && (
             <div className="shore__story">
               <p className="shore__headline serif">{summary.headline}</p>
-              <p className="shore__note">{summary.note} <span className="shore__demo">Demo reports</span></p>
+              <p className="shore__note">{summary.note} {IS_DEMO ? <span className="shore__demo">Demo reports</span> : <span className="shore__demo">Live reports · illustrative weather</span>}</p>
             </div>
           )}
         </header>

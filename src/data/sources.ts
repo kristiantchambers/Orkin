@@ -1,19 +1,30 @@
 /**
- * Honest overview of data sources. Nothing here is connected.
- * Official links are included only where verified.
+ * Honest overview of data sources. Live reports come from Acartia; nothing
+ * else is connected. Official links are included only where verified.
  */
 import type { DataSource } from './types';
 
 export const DATA_SOURCES: DataSource[] = [
   {
+    id: 'acartia',
+    name: 'Acartia',
+    kind: 'Salish Sea cetacean data cooperative',
+    statuses: ['connected'],
+    url: 'https://acartia.io',
+    description:
+      'A data cooperative that pools real-time marine mammal sightings from Orca Network, Orcasound, Whale Alert (Conserve.io), Beam Reach and others, under a Creative Commons license and community guidelines.',
+    proposedIntegration:
+      'Connected. Orkin reads the past 7 days of sightings, keeps only orcas, and keeps each report’s contributor and reference. Observer names are left out. Direction, population and pod are shown only when the reporter states them.',
+  },
+  {
     id: 'orkin-demo',
     name: 'Orkin demo dataset',
-    kind: 'Simulated reports, history and detections',
+    kind: 'Simulated reports (demo mode), history and hydrophone visuals',
     statuses: ['demo-data'],
     url: null,
     description:
-      'Every sighting, monthly count, hydrophone detection and source reference shown in this prototype is invented for demonstration. Places are real; reports are not.',
-    proposedIntegration: 'Served by the mock provider. Will be replaced by permitted feeds through the same provider interface.',
+      'Demo mode (?demo) shows an invented week of reports with a fixed clock. The Patterns and Listening pages still use illustrative data in every mode.',
+    proposedIntegration: 'Served by the mock provider in demo mode only.',
   },
   {
     id: 'whale-museum',
@@ -28,7 +39,7 @@ export const DATA_SOURCES: DataSource[] = [
     id: 'orcasound',
     name: 'Orcasound',
     kind: 'Hydrophone network',
-    statuses: ['potential-integration', 'requires-access-review', 'not-connected'],
+    statuses: ['via-acartia', 'potential-integration'],
     url: 'https://www.orcasound.net',
     description: 'A hydrophone network with live listening. Orkin’s Listening view links to it for real audio and keeps its own visuals simulated.',
     proposedIntegration: 'Use detection data only through channels Orcasound publishes or approves, labelling machine and human review clearly.',
@@ -37,10 +48,10 @@ export const DATA_SOURCES: DataSource[] = [
     id: 'orca-network',
     name: 'Orca Network',
     kind: 'Community sighting reports',
-    statuses: ['potential-integration', 'requires-access-review', 'not-connected'],
+    statuses: ['via-acartia'],
     url: 'https://www.orcanetwork.org',
     description: 'Compiles public whale sighting reports from around Puget Sound and the wider Salish Sea.',
-    proposedIntegration: 'Ask permission to ingest compiled reports with source attribution and links back to original posts.',
+    proposedIntegration: 'Its reports reach Orkin through Acartia, credited to Orca Network on every report.',
   },
   {
     id: 'ocean-wise',

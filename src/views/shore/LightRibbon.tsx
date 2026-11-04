@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { useStore } from '../../state/store';
+import { IS_DEMO, useStore } from '../../state/store';
 import { sunPosition } from '../../lib/astro';
 import { clock, HOUR, MINUTE, formatDay, formatTimeTz, localDayKey, toMs } from '../../lib/time';
 import { Icon } from '../../components/Icon';
@@ -72,7 +72,7 @@ export function LightRibbon({ phase, sunAlt, children }: { phase: string; sunAlt
         <span className="light__time">
           {formatDay(cursor)} · {formatTimeTz(cursor)} <span className="light__phase">{phase}</span>
         </span>
-        <span className="light__demo">Demo time</span>
+        {IS_DEMO && <span className="light__demo">Demo time</span>}
         {!atLatest && (
           <button className="light__now" onClick={() => dispatch({ type: 'cursor', cursor: clock.now() })}>Back to now</button>
         )}

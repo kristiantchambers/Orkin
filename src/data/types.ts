@@ -93,7 +93,7 @@ export interface ListeningStation {
   isSimulated: true;
 }
 
-export type SourceStatus = 'demo-data' | 'potential-integration' | 'requires-access-review' | 'not-connected';
+export type SourceStatus = 'connected' | 'via-acartia' | 'demo-data' | 'potential-integration' | 'requires-access-review' | 'not-connected';
 
 export interface DataSource {
   id: string;

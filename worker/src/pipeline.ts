@@ -1,0 +1,66 @@
+/**
+ * One cron run: fetch the Acartia feed, normalize and store it, then work out
+ * which subscribers' beaches the whales could pass and push them a notice.
+ * Uses the same pure modules as the app, so the alerts match what the app shows.
+ */
+import { ACARTIA_CURRENT_URL, normalizeAcartiaResponse, type AcartiaRecord } from '../../src/data/providers/acartia.ts';
+import { projectAll, MAX_REPORT_AGE } from '../../src/lib/projection.ts';
+import { rankBeaches, type Beach } from '../../src/lib/beachScore.ts';
+import { alertKey, alertText, matchesRule } from '../../src/lib/alerts.ts';
+import { primaryReports } from '../../src/lib/reports.ts';
+import type { WaterMask } from '../../src/lib/waterMask.ts';
+import type { Store } from './store.ts';
+import type { PushResult, PushSubscriptionJSON } from './webpush.ts';
+
+export const ACARTIA_AUTH_URL = 'https://acartia.io/api/v1/sightings';
+const REPEAT_MS = 2 * 3_600_000;
+
+export interface Deps {
+  store: Store;
+  fetchFeed: () => Promise<unknown>;
+  geo: () => Promise<{ mask: WaterMask; beaches: Beach[] }>;
+  push: (sub: PushSubscriptionJSON, data: unknown) => Promise<PushResult>;
+  now?: number;
+}
+
+export async function fetchAcartia(token?: string): Promise<unknown> {
+  const res = await fetch(token ? ACARTIA_AUTH_URL : ACARTIA_CURRENT_URL, {
+    headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'User-Agent': 'orkin-api' },
+  });
+  if (!res.ok) throw new Error(`Acartia answered ${res.status}`);
+  return res.json();
+}
+
+export async function runOnce(d: Deps) {
+  const now = d.now ?? Date.now();
+  const raw = await d.fetchFeed();
+  const reports = normalizeAcartiaResponse(raw);
+  // keep each source record next to its normalized report
+  const byRef = new Map((raw as AcartiaRecord[]).map((r) => [String(r.entry_id ?? r.ssemmi_id), r]));
+  await d.store.upsertSightings(reports.map((r) => ({ report: r, raw: byRef.get(r.id.replace(/^acartia:/, '')) ?? null })), new Date(now).toISOString());
+  await d.store.pruneSightings(new Date(now - 14 * 24 * 3_600_000).toISOString());
+  await d.store.setMeta('lastPoll', new Date(now).toISOString());
+  await d.store.setMeta('lastCount', String(reports.length));
+
+  const subscribers = await d.store.listSubscribers();
+  const live = subscribers.filter((s) => s.rules.some((r) => r.enabled));
+  if (!live.length) return { reports: reports.length, sent: 0, gone: 0 };
+
+  const { mask, beaches } = await d.geo();
+  const fresh = primaryReports(reports.filter((r) => now - Date.parse(r.observedAt) <= MAX_REPORT_AGE && Date.parse(r.observedAt) <= now));
+  const ranked = rankBeaches(beaches, projectAll(fresh, now, mask), now);
+
+  let sent = 0, gone = 0;
+  for (const s of live) {
+    for (const o of ranked) {
+      if (!s.rules.some((r) => matchesRule(r, o, now))) continue;
+      const key = `${s.subscription.endpoint}|${alertKey(o)}`;
+      if (await d.store.wasSent(key, now - REPEAT_MS)) continue;
+      const { title, body } = alertText(o, now);
+      const result = await d.push(s.subscription, { title, body, tag: alertKey(o), url: './#/beach' });
+      if (result === 'gone') { await d.store.deleteSubscriber(s.subscription.endpoint); gone++; break; }
+      if (result === 'sent') { await d.store.markSent(key, now); sent++; }
+    }
+  }
+  return { reports: reports.length, sent, gone };
+}
