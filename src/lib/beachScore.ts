@@ -20,6 +20,9 @@ export interface Beach {
   eyeM: number;
   /** Metres to the first land along each whole-degree bearing (0 = inland). */
   firstLandM: number[];
+  /** NWS forecast grid and nearest NOAA tide station (scripts/bake-conditions-meta.mjs). */
+  nws?: { office: string; x: number; y: number };
+  tide?: { station: string; name: string; km: number };
 }
 
 /** Naked-eye spotting (fins, blows) is realistic to about 3 km; binoculars to about 6 km. */
@@ -107,4 +110,18 @@ export function rankBeaches(beaches: Beach[], tracks: ProjectedTrack[], now: num
     || RANK[a.chance] - RANK[b.chance]
     || a.start - b.start
     || a.nearestM - b.nearestM);
+}
+
+/**
+ * Apply viewing conditions: a poor-visibility window (fog, heavy rain) drops
+ * one level and sinks below beaches with clear views. Pure.
+ */
+export function applyConditions(ranked: BeachOutlook[], factorOf: (o: BeachOutlook) => number | null): BeachOutlook[] {
+  const DOWN: Record<Chance, Chance> = { 'in-view': 'possible', likely: 'possible', possible: 'possible' };
+  return ranked
+    .map((o) => {
+      const f = factorOf(o);
+      return f !== null && f <= 0.5 ? { ...o, chance: DOWN[o.chance] } : o;
+    })
+    .sort((a, b) => (a.dark ? 1 : 0) - (b.dark ? 1 : 0) || RANK[a.chance] - RANK[b.chance] || (factorOf(b) ?? 1) - (factorOf(a) ?? 1) || a.start - b.start || a.nearestM - b.nearestM);
 }

@@ -12,6 +12,9 @@ import { nowHeadline } from '../../lib/nowSummary';
 import { formatAgo, toMs } from '../../lib/time';
 import { useHydrophones } from '../../hooks/useHydrophones';
 import { LivePlayer } from '../../components/LivePlayer';
+import { useConditions } from '../../hooks/useConditions';
+import { tideText, viewingFor } from '../../lib/conditions';
+import { applyConditions } from '../../lib/beachScore';
 import { distanceM } from '../../lib/geo';
 import { LiveStatus } from './LiveStatus';
 import { BeachCard } from './BeachCard';
@@ -73,14 +76,21 @@ export default function NowView() {
     setView('beach');
   };
 
+  // real viewing conditions for the leading beaches: fog or heavy rain drops a beach a level
+  const conds = useConditions(useMemo(() => ranked.slice(0, 8).map((o) => o.beach), [ranked]));
+  const viewing = (o: (typeof ranked)[number]) => viewingFor(conds.get(o.beach.id)?.hours ?? [], o.start, o.end);
+  const rankedC = useMemo(() => applyConditions(ranked, (o) => viewing(o)?.factor ?? null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ranked, conds]);
+
   const fromYou = (lat: number, lon: number) => (geo.pos ? distanceM(geo.pos.lat, geo.pos.lon, lat, lon) : null);
   const rankedForYou = geo.pos
-    ? [...ranked].sort((a, b) => {
+    ? [...rankedC].sort((a, b) => {
         // within the same chance, nearer first
         const order = { 'in-view': 0, likely: 1, possible: 2 } as const;
         return (a.dark ? 1 : 0) - (b.dark ? 1 : 0) || order[a.chance] - order[b.chance] || fromYou(a.beach.lat, a.beach.lon)! - fromYou(b.beach.lat, b.beach.lon)!;
       })
-    : ranked;
+    : rankedC;
 
   const map = mapFailure ? (
     <SchematicMap observations={observations} connections={connections} selectedId={state.selectedId} now={at} onSelect={(id) => dispatch({ type: 'select', id })} reason={mapFailure} />
@@ -164,7 +174,7 @@ export default function NowView() {
                   )}
                   <ul className="beachlist">
                     {rankedForYou.slice(0, 6).map((o) => (
-                      <BeachCard key={o.beach.id} outlook={o} now={at} fromYouM={fromYou(o.beach.lat, o.beach.lon)} onOpen={() => openBeach(o.beach.id)} />
+                      <BeachCard key={o.beach.id} outlook={o} now={at} viewing={viewing(o)} tide={tideText(conds.get(o.beach.id)?.tides ?? [], at)} fromYouM={fromYou(o.beach.lat, o.beach.lon)} onOpen={() => openBeach(o.beach.id)} />
                     ))}
                   </ul>
                   {tracks.length > 0 && (

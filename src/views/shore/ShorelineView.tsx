@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Panorama, PanoManifest } from '../../shoreline/panorama/Panorama';
 import { IS_DEMO, useStore } from '../../state/store';
+import { loadBeaches } from '../../hooks/useOutlook';
+import { fetchHourly, weatherFromForecast, type HourForecast } from '../../lib/conditions';
 import { hasWebGL, useIsMobile, usePageVisible, useReducedMotion } from '../../hooks/media';
 import { DIRECTION_DEG, isAreaPrecision } from '../../lib/labels';
 import { compassPoint, distanceLabel } from '../../lib/geo';
@@ -90,14 +92,25 @@ export function ShorelineView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest, vantage?.id]);
 
-  // ── time of day follows the demo clock (drag the light) ──
+  // ── live mode: the sky follows the NWS forecast for this beach where the forecast covers the hour ──
+  const [forecast, setForecast] = useState<HourForecast[] | null>(null);
+  useEffect(() => {
+    if (IS_DEMO || !vantage) return;
+    let live = true;
+    loadBeaches().then((bs) => bs.find((b) => b.id === vantage.id)?.nws).then((nws) => (nws ? fetchHourly(nws) : null)).then((h) => live && setForecast(h)).catch(() => undefined);
+    return () => { live = false; };
+  }, [vantage?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const realSky = !!forecast && forecast.some((h) => state.cursor >= h.start && state.cursor < h.end);
+
+  // ── time of day follows the clock (drag the light) ──
   useEffect(() => {
     const s = sceneRef.current;
     if (!s || status !== 'ready') return;
+    s.weatherSource = forecast ? (ms) => weatherFromForecast(forecast, ms) : null;
     s.setTime(state.cursor);
     setSunAlt(s.sunAlt);
     setWeather(s.weather.label);
-  }, [state.cursor, status]);
+  }, [state.cursor, status, forecast]);
 
   // ── run only when visible; still frames for reduced motion ──
   useEffect(() => {
@@ -352,7 +365,7 @@ export function ShorelineView() {
           {summary && !state.binocular && (
             <div className="shore__story">
               <p className="shore__headline serif">{summary.headline}</p>
-              <p className="shore__note">{summary.note} {IS_DEMO ? <span className="shore__demo">Demo reports</span> : <span className="shore__demo">Live reports · illustrative weather</span>}</p>
+              <p className="shore__note">{summary.note} {IS_DEMO ? <span className="shore__demo">Demo reports</span> : <span className="shore__demo">Live reports{realSky ? ' · NWS forecast sky' : ' · illustrative weather'}</span>}</p>
             </div>
           )}
         </header>
@@ -384,8 +397,8 @@ export function ShorelineView() {
         )}
         <LightRibbon phase={phase} sunAlt={sunAlt}>
           {weather && (
-            <span className="light__wx" title="The weather is an illustrative sequence for the demo week, not an observation.">
-              {weather} <span className="light__wx-tag">illustrative sky</span>
+            <span className="light__wx" title={realSky ? 'From the National Weather Service hourly forecast for this beach.' : 'The weather is an illustrative sequence, not an observation.'}>
+              {weather} <span className="light__wx-tag">{realSky ? 'NWS forecast' : 'illustrative sky'}</span>
             </span>
           )}
         </LightRibbon>

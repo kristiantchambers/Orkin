@@ -16,6 +16,8 @@ import { Icon } from '../../components/Icon';
 import { LivePlayer } from '../../components/LivePlayer';
 import { useHydrophones } from '../../hooks/useHydrophones';
 import { nearestFeed } from '../../data/providers/orcasound';
+import { useConditions } from '../../hooks/useConditions';
+import { tideText, viewingFor } from '../../lib/conditions';
 
 const skylineCache = new Map<string, Promise<Skyline>>();
 function loadSkyline(id: string) {
@@ -52,6 +54,7 @@ export default function BeachView() {
   const [center, setCenter] = useState<number | null>(null);
   const at = outlook.at;
   const hydro = useHydrophones();
+  const conds = useConditions(useMemo(() => (beach ? [beach] : []), [beach]));
 
   useEffect(() => {
     if (!beach) return;
@@ -134,6 +137,9 @@ export default function BeachView() {
     return m ? { bearing: m.bearing, d: m.distanceM, what: 'the latest report' } : null;
   })();
 
+  const bc = conds.get(beach.id);
+  const wx = bc ? viewingFor(bc.hours, beachOutlook?.start ?? at, beachOutlook?.end ?? at + 3_600_000) : null;
+  const tide = bc ? tideText(bc.tides, at) : null;
   const near = nearestFeed(hydro.feeds, beach.lat, beach.lon);
   const nearHydro = near && near.distanceM < 25_000 ? near : null;
   const hydroAct = nearHydro ? hydro.activity.get(nearHydro.feed.id) : undefined;
@@ -162,6 +168,7 @@ export default function BeachView() {
         </header>
         <h1 className="beach__title serif">{beach.name}</h1>
         <p className="beach__area">{beach.area}</p>
+        {(wx || tide) && <p className="beach__wx">{!beachOutlook && wx ? `Now: ${wx.summary}` : ''}{!beachOutlook && wx && tide ? ' · ' : ''}{tide ? `Tide: ${tide}${beach.tide ? ` (${beach.tide.name})` : ''}` : ''}</p>}
 
         <section className={`beach__outlook${beachOutlook ? ` beach__outlook--${beachOutlook.chance}` : ''}`} aria-live="polite">
           {beachOutlook ? (
@@ -169,6 +176,7 @@ export default function BeachView() {
               <p className={`chance chance--${beachOutlook.chance}`}>{CHANCE_LABEL[beachOutlook.chance]}</p>
               <p className="beach__when serif">{windowText(beachOutlook, at)[0].toUpperCase() + windowText(beachOutlook, at).slice(1)}</p>
               <p className="beach__look">Look {lookText(beachOutlook, at)}.</p>
+              {wx && <p className={`beach__wx${wx.factor <= 0.5 ? ' bcard__wx--poor' : ''}`}>{wx.summary}{wx.factor <= 0.5 ? ' — spotting fins will be hard.' : '.'}</p>}
               <p className="note">{beachOutlook.track.explanation}{beachOutlook.dark ? ' Most of this window is after dark.' : ''}</p>
             </>
           ) : (

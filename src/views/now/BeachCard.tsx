@@ -4,6 +4,7 @@ import { describeBearing } from '../../lib/describe';
 import { positionAt } from '../../lib/projection';
 import { distanceM, bearingDeg } from '../../lib/geo';
 import { who } from '../../lib/nowSummary';
+import type { Viewing } from '../../lib/conditions';
 
 const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' });
 const round5 = (ms: number) => Math.round(ms / 300_000) * 300_000;
@@ -27,7 +28,7 @@ export function lookText(o: BeachOutlook, now: number) {
   return describeBearing(o.beach, best.b, best.d);
 }
 
-export function BeachCard({ outlook: o, now, fromYouM, onOpen }: { outlook: BeachOutlook; now: number; fromYouM: number | null; onOpen: () => void }) {
+export function BeachCard({ outlook: o, now, fromYouM, onOpen, viewing, tide }: { outlook: BeachOutlook; now: number; fromYouM: number | null; onOpen: () => void; viewing?: Viewing | null; tide?: string | null }) {
   return (
     <li>
       <button className={`bcard bcard--${o.chance}${o.dark ? ' bcard--dark' : ''}`} onClick={onOpen}>
@@ -38,6 +39,11 @@ export function BeachCard({ outlook: o, now, fromYouM, onOpen }: { outlook: Beac
         <span className="bcard__area">{o.beach.area}{fromYouM !== null && <> · {distanceLabel(fromYouM)} from you</>}</span>
         <span className="bcard__when">{windowText(o, now)}</span>
         <span className="bcard__look">Look {lookText(o, now)}</span>
+        {(viewing || tide) && (
+          <span className={`bcard__wx${viewing && viewing.factor <= 0.5 ? ' bcard__wx--poor' : ''}`}>
+            {viewing?.summary}{viewing && tide ? ' · ' : ''}{tide && `Tide ${tide.charAt(0).toLowerCase()}${tide.slice(1)}`}
+          </span>
+        )}
         <span className="bcard__meta">
           {who(o.track.report)}
           {o.dark && <span className="tag">After dark</span>}

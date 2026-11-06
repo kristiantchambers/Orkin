@@ -64,6 +64,8 @@ export class Panorama {
   sunAz = 0;
   daylight = 1;
   weather: Weather = weatherAt(0);
+  /** Real weather when known (live mode, forecast hours); falls back to the illustrative sequence. */
+  weatherSource: ((ms: number) => Weather | null) | null = null;
   readonly pod = new OrcaPod();
   /** 0..1 blend into the binocular plate */
   private bino = 0;
@@ -244,7 +246,7 @@ export class Panorama {
     this.sunAlt = s.altitude;
     this.sunAz = s.azimuth;
     this.daylight = smooth(-9, 3, s.altitude);
-    this.weather = weatherAt(ms);
+    this.weather = this.weatherSource?.(ms) ?? weatherAt(ms);
     const ill = moonIllumination(ms).fraction;
     this.moon = { az: m.azimuth, alt: m.altitude, ill, vis: smooth(-1, 2, m.altitude) * smooth(-2, -8, s.altitude) * 0.9 + smooth(-1, 2, m.altitude) * 0.1 };
     this.uniformsDirty = true;
