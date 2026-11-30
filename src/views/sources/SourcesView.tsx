@@ -1,8 +1,11 @@
 import type { SourceStatus } from '../../data/types';
 import { DATA_SOURCES } from '../../data/sources';
 import { Icon } from '../../components/Icon';
+import { IS_DEMO } from '../../state/store';
 
 const STATUS: Record<SourceStatus, { label: string; help: string }> = {
+  connected: { label: 'Connected', help: 'Live reports from this source appear in Orkin.' },
+  'via-acartia': { label: 'Via Acartia', help: 'Reports from this source reach Orkin through the Acartia cooperative.' },
   'demo-data': { label: 'Demo data', help: 'Simulated records shown in this prototype.' },
   'potential-integration': { label: 'Potential integration', help: 'A source Orkin could work with in future, with permission.' },
   'requires-access-review': { label: 'Requires access review', help: 'Needs an agreement, approved API access, or terms review before any use.' },
@@ -13,6 +16,8 @@ function StatusTag({ status }: { status: SourceStatus }) {
   return (
     <span className={`stag stag--${status}`} title={STATUS[status].help}>
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+        {status === 'connected' && <circle cx="8" cy="8" r="5" fill="currentColor" />}
+        {status === 'via-acartia' && <><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><circle cx="8" cy="8" r="2.2" fill="currentColor" /></>}
         {status === 'demo-data' && <path d="M8 2.5L13.5 8 8 13.5 2.5 8z" fill="none" stroke="currentColor" strokeWidth="1.6" />}
         {status === 'potential-integration' && <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.4 2" />}
         {status === 'requires-access-review' && <path d="M5 7V5.5a3 3 0 016 0V7M4 7h8v6H4z" fill="none" stroke="currentColor" strokeWidth="1.4" />}
@@ -30,7 +35,9 @@ export default function SourcesView() {
         <p className="eyebrow">Connection overview</p>
         <h1 className="page__title serif">Sources</h1>
         <p className="page__lede">
-          Orkin is designed to gather reports from permitted feeds and approved public sources. <strong>Today, nothing is connected.</strong> Every report, count and detection in this prototype comes from Orkin’s simulated demo dataset.
+          {IS_DEMO
+            ? <>You are in <strong>demo mode</strong>: every report here is simulated. <a href="./">Switch to live reports</a>.</>
+            : <>Live orca reports come from <strong>Acartia</strong>, the Salish Sea data cooperative, which pools Orca Network, Orcasound, Whale Alert and other reporters. Patterns and Listening still use illustrative data. “Where to go” windows are Orkin’s own estimates, not the reporters’.</>}
         </p>
       </header>
 

@@ -7,6 +7,9 @@ import { formatAgo, formatDuration, formatFull, toMs } from '../../lib/time';
 import { useStore } from '../../state/store';
 import { kinFor } from '../../data/kin';
 import { FinPortrait } from '../shore/StorySheet';
+import { LivePlayer } from '../../components/LivePlayer';
+import { useHydrophones } from '../../hooks/useHydrophones';
+import { nearestFeed } from '../../data/providers/orcasound';
 
 function MiniReport({ r, onOpen, note }: { r: SightingReport; onOpen: () => void; note?: string }) {
   return (
@@ -35,6 +38,10 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
   const bookmarked = state.prefs.bookmarks.includes(report.id);
   const cluster = report.duplicateClusterId ? duplicates.length + 1 : 1;
   const sameGroup = report.groupId ? primaryReports(all.filter((x) => x.groupId === report.groupId)).length : 0;
+  // a hydrophone report gets the nearest live hydrophone (within 12 km) to listen to
+  const { feeds } = useHydrophones();
+  const near = report.sourceType === 'hydrophone' && !report.isSimulated ? nearestFeed(feeds, report.latitude, report.longitude) : null;
+  const listenFeed = near && near.distanceM < 12_000 ? near.feed : null;
 
   return (
     <article className="detail" aria-labelledby="detail-title">
@@ -55,12 +62,13 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
       <header className="detail__head">
         <PopulationBadge population={report.population} pod={report.podLabel} />
         <h2 id="detail-title" className="detail__title serif">{report.locationLabel}</h2>
-        <p className="detail__sub">{regionName(report.regionId)} · {formatAgo(observed, now)} <span className="muted">(demo time)</span></p>
+        <p className="detail__sub">{regionName(report.regionId)} · {formatAgo(observed, now)}{report.isSimulated && <span className="muted"> (demo time)</span>}</p>
         {!inView && <p className="detail__flag">This report is outside the current filters or time window, so it is not shown on the map.</p>}
-        {report.id.startsWith('n') && <p className="detail__flag detail__flag--demo">Inserted by the “Simulate new report” demo action.</p>}
+        {report.isSimulated && report.id.startsWith('n') && <p className="detail__flag detail__flag--demo">Inserted by the “Simulate new report” demo action.</p>}
       </header>
 
       <blockquote className="detail__quote serif">“{report.excerpt}”</blockquote>
+      {listenFeed && <div className="detail__listen"><LivePlayer feed={listenFeed} compact /></div>}
 
       <dl className="facts">
         <div><dt>Observed</dt><dd>{formatFull(observed)}</dd></div>
@@ -91,7 +99,7 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
           </dd>
         </div>
         <div><dt>Source</dt><dd>{report.sourceName}<span className="facts__help">{SOURCE_TYPE_LABEL[report.sourceType]}</span></dd></div>
-        <div><dt>Source reference</dt><dd><code>{report.sourceReference}</code> <span className="tag tag--demo">Simulated</span></dd></div>
+        <div><dt>Source reference</dt><dd><code>{report.sourceReference}</code> {report.isSimulated ? <span className="tag tag--demo">Simulated</span> : <span className="tag">via Acartia</span>}</dd></div>
       </dl>
 
       {(cluster > 1 || original) && (
@@ -114,7 +122,10 @@ export function SightingDetail({ report, inView, onBack }: { report: SightingRep
           <h3 className="eyebrow">Related reports</h3>
           {report.groupId && (
             <p className="note">
-              Associated with the same simulated group ({sameGroup} independent observations in the demo data). Dashed lines on the map connect these observations in time order; they are not a swimming route.
+              {report.isSimulated
+                ? <>Associated with the same simulated group ({sameGroup} independent observations in the demo data).</>
+                : <>Linked because the reporters named the same animals ({report.podLabel ?? 'identified whales'}; {sameGroup} independent observations).</>}{' '}
+              Dashed lines on the map connect these observations in time order; they are not a swimming route.
             </p>
           )}
           <ul className="minilist">

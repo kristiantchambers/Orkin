@@ -1,0 +1,366 @@
+{
+  "note": "Public shore access points used for 'where to go'. Positions are at the water's edge (WGS84, approximate to ~100 m). 'panorama' marks beaches that also have the painted shoreline view. Check current park rules and hours before visiting.",
+  "beaches": [
+    {
+      "id": "titlow",
+      "name": "Titlow Beach",
+      "area": "Tacoma Narrows",
+      "lat": 47.2462,
+      "lon": -122.5532,
+      "nws": {
+        "office": "SEW",
+        "x": 114,
+        "y": 53
+      },
+      "tide": {
+        "station": "9446486",
+        "name": "Tacoma Narrows Bridge",
+        "km": 2.8
+      }
+    },
+    {
+      "id": "owen-beach",
+      "name": "Owen Beach",
+      "area": "Point Defiance, Tacoma",
+      "lat": 47.314224,
+      "lon": -122.529701,
+      "panorama": true,
+      "nws": {
+        "office": "SEW",
+        "x": 116,
+        "y": 56
+      },
+      "tide": {
+        "station": "9446375",
+        "name": "Tahlequah, Neil Pt., Dalco Passage, Vashon I.",
+        "km": 2.7
+      }
+    },
+    {
+      "id": "dash-point",
+      "name": "Dash Point State Park",
+      "area": "Federal Way",
+      "lat": 47.3196,
+      "lon": -122.4088,
+      "nws": {
+        "office": "SEW",
+        "x": 119,
+        "y": 55
+      },
+      "tide": {
+        "station": "9446484",
+        "name": "Tacoma, Commencement Bay, Sitcum Waterway",
+        "km": 5.9
+      }
+    },
+    {
+      "id": "point-robinson",
+      "name": "Point Robinson",
+      "area": "Maury Island, Vashon",
+      "lat": 47.387985,
+      "lon": -122.374175,
+      "panorama": true,
+      "nws": {
+        "office": "SEW",
+        "x": 121,
+        "y": 58
+      },
+      "tide": {
+        "station": "9446248",
+        "name": "Des Moines, East Passage",
+        "km": 3.7
+      }
+    },
+    {
+      "id": "lincoln-park",
+      "name": "Lincoln Park",
+      "area": "Point Williams, West Seattle",
+      "lat": 47.532355,
+      "lon": -122.39885,
+      "panorama": true,
+      "nws": {
+        "office": "SEW",
+        "x": 122,
+        "y": 65
+      },
+      "tide": {
+        "station": "9446025",
+        "name": "Point Vashon, Vashon Island",
+        "km": 5.3
+      }
+    },
+    {
+      "id": "alki",
+      "name": "Alki Point",
+      "area": "West Seattle",
+      "lat": 47.5768,
+      "lon": -122.4175,
+      "nws": {
+        "office": "SEW",
+        "x": 122,
+        "y": 67
+      },
+      "tide": {
+        "station": "9447110",
+        "name": "Lockheed Shipyard, Harbor Island",
+        "km": 4.3
+      }
+    },
+    {
+      "id": "discovery-park",
+      "name": "Discovery Park, West Point",
+      "area": "Magnolia, Seattle",
+      "lat": 47.6614,
+      "lon": -122.4331,
+      "nws": {
+        "office": "SEW",
+        "x": 122,
+        "y": 71
+      },
+      "tide": {
+        "station": "9447265",
+        "name": "Meadow Point, Shilshole Bay",
+        "km": 3.7
+      }
+    },
+    {
+      "id": "golden-gardens",
+      "name": "Golden Gardens",
+      "area": "Ballard, Seattle",
+      "lat": 47.6917,
+      "lon": -122.4036,
+      "nws": {
+        "office": "SEW",
+        "x": 123,
+        "y": 72
+      },
+      "tide": {
+        "station": "9447265",
+        "name": "Meadow Point, Shilshole Bay",
+        "km": 0.4
+      }
+    },
+    {
+      "id": "fay-bainbridge",
+      "name": "Fay Bainbridge Park",
+      "area": "Bainbridge Island",
+      "lat": 47.7024,
+      "lon": -122.5076,
+      "nws": {
+        "office": "SEW",
+        "x": 120,
+        "y": 74
+      },
+      "tide": {
+        "station": "9445753",
+        "name": "Port Madison",
+        "km": 1.3
+      }
+    },
+    {
+      "id": "richmond-beach",
+      "name": "Richmond Beach",
+      "area": "Shoreline",
+      "lat": 47.7656,
+      "lon": -122.3862,
+      "nws": {
+        "office": "SEW",
+        "x": 124,
+        "y": 76
+      },
+      "tide": {
+        "station": "9447427",
+        "name": "Edmonds",
+        "km": 5.3
+      }
+    },
+    {
+      "id": "edmonds",
+      "name": "Brackett's Landing",
+      "area": "Edmonds",
+      "lat": 47.8123,
+      "lon": -122.3842,
+      "nws": {
+        "office": "SEW",
+        "x": 125,
+        "y": 78
+      },
+      "tide": {
+        "station": "9447427",
+        "name": "Edmonds",
+        "km": 0.1
+      }
+    },
+    {
+      "id": "point-no-point",
+      "name": "Point No Point",
+      "area": "Hansville, Kitsap",
+      "lat": 47.9122,
+      "lon": -122.5262,
+      "nws": {
+        "office": "SEW",
+        "x": 121,
+        "y": 84
+      },
+      "tide": {
+        "station": "9445526",
+        "name": "Hansville",
+        "km": 1.6
+      }
+    },
+    {
+      "id": "possession-beach",
+      "name": "Possession Beach",
+      "area": "South Whidbey",
+      "lat": 47.9061,
+      "lon": -122.3797,
+      "nws": {
+        "office": "SEW",
+        "x": 126,
+        "y": 82
+      },
+      "tide": {
+        "station": "9447814",
+        "name": "Glendale, Whidbey Island",
+        "km": 4.1
+      }
+    },
+    {
+      "id": "mukilteo",
+      "name": "Mukilteo Lighthouse Park",
+      "area": "Mukilteo",
+      "lat": 47.9478,
+      "lon": -122.3065,
+      "nws": {
+        "office": "SEW",
+        "x": 129,
+        "y": 84
+      },
+      "tide": {
+        "station": "9447814",
+        "name": "Glendale, Whidbey Island",
+        "km": 3.9
+      }
+    },
+    {
+      "id": "langley",
+      "name": "Langley Seawall Park",
+      "area": "Langley, Whidbey",
+      "lat": 48.0404,
+      "lon": -122.4062,
+      "nws": {
+        "office": "SEW",
+        "x": 126,
+        "y": 89
+      },
+      "tide": {
+        "station": "9447856",
+        "name": "Sandy Point, Whidbey Island",
+        "km": 2.3
+      }
+    },
+    {
+      "id": "bush-point",
+      "name": "Bush Point",
+      "area": "Whidbey Island",
+      "lat": 48.0326,
+      "lon": -122.6047,
+      "nws": {
+        "office": "SEW",
+        "x": 120,
+        "y": 90
+      },
+      "tide": {
+        "station": "9447854",
+        "name": "Bush Point, Whidbey Island",
+        "km": 0.2
+      }
+    },
+    {
+      "id": "fort-casey",
+      "name": "Fort Casey",
+      "area": "Admiralty Head, Whidbey",
+      "lat": 48.1597,
+      "lon": -122.6797,
+      "nws": {
+        "office": "SEW",
+        "x": 119,
+        "y": 96
+      },
+      "tide": {
+        "station": "9447905",
+        "name": "Admiralty Head",
+        "km": 0.9
+      }
+    },
+    {
+      "id": "point-wilson",
+      "name": "Point Wilson",
+      "area": "Fort Worden, Port Townsend",
+      "lat": 48.1437,
+      "lon": -122.7558,
+      "nws": {
+        "office": "SEW",
+        "x": 116,
+        "y": 96
+      },
+      "tide": {
+        "station": "9444900",
+        "name": "PORT TOWNSEND",
+        "km": 3.6
+      }
+    },
+    {
+      "id": "cattle-point",
+      "name": "Cattle Point",
+      "area": "San Juan Island",
+      "lat": 48.4508,
+      "lon": -122.9625,
+      "nws": {
+        "office": "SEW",
+        "x": 113,
+        "y": 112
+      },
+      "tide": {
+        "station": "9449982",
+        "name": "Richardson, Lopez Island",
+        "km": 4.6
+      }
+    },
+    {
+      "id": "lime-kiln",
+      "name": "Lime Kiln Point",
+      "area": "San Juan Island",
+      "lat": 48.515777,
+      "lon": -123.152524,
+      "panorama": true,
+      "nws": {
+        "office": "SEW",
+        "x": 108,
+        "y": 116
+      },
+      "tide": {
+        "station": "9449856",
+        "name": "Kanaka Bay, San Juan Island",
+        "km": 6.2
+      }
+    },
+    {
+      "id": "county-park",
+      "name": "San Juan County Park",
+      "area": "San Juan Island",
+      "lat": 48.5466,
+      "lon": -123.1617,
+      "nws": {
+        "office": "SEW",
+        "x": 108,
+        "y": 118
+      },
+      "tide": {
+        "station": "9449828",
+        "name": "Hanbury Point, Mosquito Pass, San Juan I.",
+        "km": 4
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@ import { FilterBar } from './FilterBar';
 import { FilterGroup } from './FilterGroups';
 import { Legend } from './Legend';
 import { Timeline } from './Timeline';
-import { DEMO_NOW } from '../../lib/time';
+import { clock } from '../../lib/time';
 
 type SheetState = 'peek' | 'half' | 'full';
 
@@ -33,7 +33,7 @@ export default function ChartView() {
 
   // timeline ticks: everything except the time filter
   const timelineReports = useMemo(
-    () => applyFilters(state.reports, { ...state.filters, window: 'all' }, DEMO_NOW, state.prefs.bookmarks),
+    () => applyFilters(state.reports, { ...state.filters, window: 'all' }, clock.now(), state.prefs.bookmarks),
     [state.reports, state.filters, state.prefs.bookmarks],
   );
 

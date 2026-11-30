@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { DetectionReview, ListeningStation } from '../../data/types';
 import { provider } from '../../data/providers/mockProvider';
 import { regionName } from '../../lib/labels';
-import { formatAgo, formatDay, formatTimeTz, toMs, DEMO_NOW } from '../../lib/time';
-import { useStore } from '../../state/store';
+import { regionFor } from '../../data/geography';
+import { formatAgo, formatDay, formatTimeTz, toMs, clock } from '../../lib/time';
+import { useStore, IS_DEMO } from '../../state/store';
+import { useHydrophones } from '../../hooks/useHydrophones';
+import { LivePlayer } from '../../components/LivePlayer';
 import { Icon } from '../../components/Icon';
 import { Spectrogram } from './Spectrogram';
 import { startAmbient, type Ambient } from './ambient';
@@ -56,7 +59,7 @@ function StationCard({ station }: { station: ListeningStation }) {
             <li key={d.id} className="dlist__item">
               <div className="dlist__top">
                 <span className="dlist__time">{formatDay(toMs(d.detectedAt))} · {formatTimeTz(toMs(d.detectedAt))}</span>
-                <span className="dlist__ago">{formatAgo(toMs(d.detectedAt), DEMO_NOW)}</span>
+                <span className="dlist__ago">{formatAgo(toMs(d.detectedAt), clock.now())}</span>
               </div>
               <div className="dlist__mid">
                 <span className="dlist__kind">{d.kind}</span>
@@ -74,7 +77,74 @@ function StationCard({ station }: { station: ListeningStation }) {
   );
 }
 
+const CATEGORY: Record<string, string> = { whale: 'Whale sounds', vessel: 'Vessel', other: 'Other sound' };
+
+/** Live mode: Orcasound's real hydrophones, their live audio and recent listener and machine flags. */
+function LiveListening() {
+  const { state } = useStore();
+  const { feeds, detections, activity } = useHydrophones();
+  const now = state.now;
+  return (
+    <main id="main" className="page listening">
+      <header className="page__hero">
+        <p className="eyebrow">Hydrophones · live from Orcasound</p>
+        <h1 className="page__title serif">Listening</h1>
+        <p className="page__lede">
+          Underwater microphones often hear orcas before anyone sees them. These are Orcasound’s live hydrophones: press play to listen, and see what listeners and the OrcaHello detector flagged recently. Human flags of whale sounds also appear as acoustic reports on the map.
+        </p>
+      </header>
+      {state.status === 'loading' && !feeds.length && <div className="stations"><div className="skeleton station--sk" /><div className="skeleton station--sk" /></div>}
+      {state.status === 'ready' && !feeds.length && <p className="note">Orcasound didn’t answer just now. <a href="https://live.orcasound.net" target="_blank" rel="noopener noreferrer">Listen on live.orcasound.net</a>.</p>}
+      <div className="stations">
+        {feeds.map((f) => {
+          const a = activity.get(f.id);
+          const recent = detections.filter((d) => d.feedId === f.id).slice(0, 6);
+          return (
+            <article key={f.id} className="station" aria-labelledby={`st-${f.id}`}>
+              <header className="station__head">
+                <div>
+                  <h2 id={`st-${f.id}`} className="station__name serif">{f.name}</h2>
+                  <p className="station__loc">{regionName(regionFor(f.lat, f.lon))}</p>
+                </div>
+                {a && a.whaleHuman > 0 ? <span className="chance chance--in-view">Calls flagged · {formatAgo(a.last, now)}</span>
+                  : a && a.whaleMachine > 0 ? <span className="chance chance--possible">Machine flag · {formatAgo(a.last, now)}</span>
+                  : <span className="tag">Live</span>}
+              </header>
+              <LivePlayer feed={f} />
+              <div className="station__hist">
+                <h3 className="eyebrow">Recent flags</h3>
+                {recent.length === 0 && <p className="note">Nothing flagged recently.</p>}
+                <ul className="dlist">
+                  {recent.map((d) => (
+                    <li key={d.id} className="dlist__item">
+                      <div className="dlist__top">
+                        <span className="dlist__time">{formatDay(d.at)} · {formatTimeTz(d.at)}</span>
+                        <span className="dlist__ago">{formatAgo(d.at, now)}</span>
+                      </div>
+                      <div className="dlist__mid">
+                        <span className="dlist__kind">{CATEGORY[d.category] ?? d.category}</span>
+                        <span className="tag">{d.source === 'human' ? 'Listener flag' : 'OrcaHello (machine)'}</span>
+                      </div>
+                      {d.description && d.description.length <= 120 && <p className="dlist__note">{d.description}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <p className="note">Audio and detections: <a href="https://www.orcasound.net" target="_blank" rel="noopener noreferrer">Orcasound</a>. A listener flag means someone listening live marked the sound; it is not an expert identification.</p>
+    </main>
+  );
+}
+
 export default function ListeningView() {
+  if (!IS_DEMO) return <LiveListening />;
+  return <DemoListening />;
+}
+
+function DemoListening() {
   const [stations, setStations] = useState<ListeningStation[] | null>(null);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.5);

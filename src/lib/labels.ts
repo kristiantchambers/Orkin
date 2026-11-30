@@ -1,5 +1,5 @@
-import type { Direction, LocationPrecision, Population, RegionId, SourceType, VerificationStatus } from '../data/types';
-import { REGION_BY_ID } from '../data/geography';
+import type { Direction, LocationPrecision, Population, RegionId, SourceType, VerificationStatus } from '../data/types.ts';
+import { REGION_BY_ID } from '../data/geography.ts';
 
 export const POPULATION_LABEL: Record<Population, string> = {
   'southern-resident': 'Southern Resident',

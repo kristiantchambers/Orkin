@@ -11,6 +11,10 @@ import { useReducedMotion } from '../../hooks/media';
 import { buildMapStyle, buildOfflineStyle, POP_COLORS } from './mapStyle';
 import { circlePolygon, markerClass, markerLabel, markerSvg } from './markers';
 import type { RegionId } from '../../data/types';
+import type { ProjectedTrack } from '../../lib/projection';
+import type { Chance } from '../../lib/beachScore';
+
+export interface MapBeach { id: string; name: string; lat: number; lon: number; chance: Chance | null }
 
 export interface Observation {
   report: SightingReport;
@@ -28,6 +32,13 @@ interface Props {
   focusRequest: { regionId: RegionId | null; n: number };
   bottomPadding: number;
   onFail: (reason: string) => void;
+  /** Projected tracks ("where they could be"), drawn as fading stretches of water. */
+  tracks?: ProjectedTrack[];
+  /** Beaches to mark, coloured by their outlook. */
+  beaches?: MapBeach[];
+  onBeach?: (id: string) => void;
+  /** Fit the map to these bounds whenever the key changes. */
+  fit?: { key: string; bounds: [[number, number], [number, number]] } | null;
 }
 
 type MapMode = 'tiles' | 'offline';
@@ -57,7 +68,10 @@ const CHART_LABELS: { name: string; lon: number; lat: number; kind: 'city' | 'wa
 ];
 
 export function MapView(props: Props) {
-  const { observations, connections, selectedId, selectedGroupId, now, onSelect, focusRequest, bottomPadding, onFail } = props;
+  const { observations, connections, selectedId, selectedGroupId, now, onSelect, focusRequest, bottomPadding, onFail, tracks, beaches, onBeach, fit } = props;
+  const onBeachRef = useRef(onBeach);
+  onBeachRef.current = onBeach;
+  const beachMarkers = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>());
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef(new Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement; key: string }>());
@@ -262,6 +276,65 @@ export function MapView(props: Props) {
     step();
   }, [observations, connections, selectedId, selectedGroupId, styleVersion, reduced]);
 
+  // ── projected tracks ──
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const list = tracks ?? [];
+    const paths: GeoJSON.Feature[] = [];
+    const segs: GeoJSON.Feature[] = [];
+    const areas: GeoJSON.Feature[] = [];
+    for (const t of list) {
+      const color = POP_COLORS[t.report.population];
+      const selected = !!selectedId && (t.report.id === selectedId || (!!t.report.groupId && t.report.groupId === selectedGroupId));
+      if (t.kind === 'area') {
+        const s = t.steps[1] ?? t.steps[0];
+        areas.push({ type: 'Feature', properties: { color, selected }, geometry: { type: 'Polygon', coordinates: [circlePolygon(t.path[0][0], t.path[0][1], s.radiusM)] } });
+        continue;
+      }
+      paths.push({ type: 'Feature', properties: { color, selected }, geometry: { type: 'LineString', coordinates: [[t.report.longitude, t.report.latitude], ...t.path] } });
+      t.steps.forEach((s, i) => {
+        if (s.segment.length < 2) return;
+        segs.push({ type: 'Feature', properties: { color, selected, step: i, t: s.tPlusMin }, geometry: { type: 'LineString', coordinates: s.segment } });
+      });
+    }
+    (map.getSource('track-path') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: paths });
+    (map.getSource('track-seg') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: segs });
+    (map.getSource('track-area') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: areas });
+  }, [tracks, ready, styleVersion, selectedId, selectedGroupId]);
+
+  // ── beaches ──
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const live = new Set<string>();
+    for (const b of beaches ?? []) {
+      live.add(b.id);
+      let entry = beachMarkers.current.get(b.id);
+      if (!entry) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.addEventListener('click', (e) => { e.stopPropagation(); onBeachRef.current?.(b.id); });
+        const marker = new maplibregl.Marker({ element: btn, anchor: 'left' }).setLngLat([b.lon, b.lat]).addTo(map);
+        entry = { marker, el: btn };
+        beachMarkers.current.set(b.id, entry);
+      }
+      entry.el.className = `bmk${b.chance ? ` bmk--${b.chance}` : ''}`;
+      entry.el.textContent = b.name;
+      entry.el.setAttribute('aria-label', `${b.name}${b.chance ? `: ${b.chance === 'in-view' ? 'could be in view now' : b.chance}` : ''}. Open beach.`);
+    }
+    for (const [id, e] of beachMarkers.current) if (!live.has(id)) { e.marker.remove(); beachMarkers.current.delete(id); }
+  }, [beaches]);
+  useEffect(() => () => { beachMarkers.current.forEach((e) => e.marker.remove()); beachMarkers.current.clear(); }, []);
+
+  // ── fit to the area of interest when it changes ──
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !fit) return;
+    map.fitBounds(fit.bounds, { padding: { top: 60, bottom: 30 + bottomPadding, left: 30, right: map.getContainer().clientWidth > 700 ? 60 : 30 }, maxZoom: 11.5, duration: reduced ? 0 : 800 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fit?.key, ready]);
+
   const drawnRef = useRef(new Set<string>());
   const inkRaf = useRef(0);
 
@@ -328,6 +401,31 @@ function installDataLayers(map: MLMap) {
   const before = DATA_LAYER_BEFORE(map);
   map.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addSource('connections', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  for (const id of ['track-path', 'track-seg', 'track-area']) map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({
+    id: 'track-area-fill', type: 'fill', source: 'track-area',
+    paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'selected'], 0.14, 0.08] },
+  }, before);
+  map.addLayer({
+    id: 'track-area-line', type: 'line', source: 'track-area',
+    paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.5, 'line-width': 1, 'line-dasharray': [1, 2.5] },
+  }, before);
+  map.addLayer({
+    id: 'track-path-line', type: 'line', source: 'track-path',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-opacity': 0.35, 'line-width': 1, 'line-dasharray': [0.6, 2.4] },
+  }, before);
+  // the stretch they could reach at each time: strongest now, fading further out
+  map.addLayer({
+    id: 'track-seg-line', type: 'line', source: 'track-seg',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-opacity': ['interpolate', ['linear'], ['get', 'step'], 0, 0.55, 3, 0.18],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'step'], 0], 7, 4], 12, ['case', ['==', ['get', 'step'], 0], 16, 9]],
+      'line-blur': 2,
+    },
+  }, before);
   map.addLayer({
     id: 'areas-fill', type: 'fill', source: 'areas',
     paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'selected'], 0.16, 0.06] },

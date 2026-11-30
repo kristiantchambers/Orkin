@@ -17,7 +17,7 @@ const STOPS: [number, [number, number, number]][] = [
   [0.82, [122, 214, 200]],
   [1, [230, 248, 244]],
 ];
-function color(v: number): [number, number, number] {
+export function color(v: number): [number, number, number] {
   v = Math.max(0, Math.min(1, v));
   for (let i = 1; i < STOPS.length; i++) {
     if (v <= STOPS[i][0]) {

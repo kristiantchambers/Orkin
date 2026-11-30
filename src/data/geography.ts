@@ -17,14 +17,30 @@ export interface Region {
 }
 
 export const REGIONS: Region[] = [
+  { id: 'strait', name: 'Strait of Juan de Fuca', short: 'Strait', bounds: [-124.75, 48.0, -122.86, 48.4], center: [-123.4, 48.2], zoom: 8.6 },
   { id: 'san-juans', name: 'San Juan Islands', short: 'San Juans', bounds: [-123.3, 48.38, -122.7, 48.8], center: [-123.02, 48.56], zoom: 9.6 },
+  { id: 'possession', name: 'Possession Sound & Saratoga Passage', short: 'Possession', bounds: [-122.6, 47.88, -122.2, 48.3], center: [-122.4, 48.05], zoom: 10 },
   { id: 'admiralty', name: 'Admiralty Inlet', short: 'Admiralty', bounds: [-122.85, 47.9, -122.5, 48.22], center: [-122.66, 48.06], zoom: 10.2 },
   { id: 'central-sound', name: 'Central Puget Sound', short: 'Central Sound', bounds: [-122.6, 47.68, -122.35, 47.92], center: [-122.47, 47.8], zoom: 10.4 },
   { id: 'seattle', name: 'Seattle & West Seattle', short: 'Seattle', bounds: [-122.5, 47.5, -122.33, 47.7], center: [-122.42, 47.6], zoom: 10.9 },
   { id: 'vashon', name: 'Vashon Island & Tahlequah', short: 'Vashon', bounds: [-122.58, 47.33, -122.33, 47.52], center: [-122.46, 47.42], zoom: 10.6 },
   { id: 'dalco', name: 'Dalco Passage', short: 'Dalco', bounds: [-122.56, 47.305, -122.44, 47.345], center: [-122.505, 47.322], zoom: 12.2 },
   { id: 'tacoma', name: 'Tacoma & Point Defiance', short: 'Tacoma', bounds: [-122.6, 47.24, -122.4, 47.32], center: [-122.5, 47.29], zoom: 11.4 },
+  { id: 'south-sound', name: 'South Puget Sound', short: 'South Sound', bounds: [-123.1, 47.0, -122.5, 47.27], center: [-122.75, 47.17], zoom: 9.8 },
 ];
+
+/**
+ * Region for a position: the smallest region whose bounds contain it, or the
+ * region with the nearest center when none does (live reports can come from
+ * anywhere on the coast).
+ */
+export function regionFor(lat: number, lon: number): RegionId {
+  const inside = REGIONS.filter((r) => lon >= r.bounds[0] && lon <= r.bounds[2] && lat >= r.bounds[1] && lat <= r.bounds[3]);
+  const area = (r: Region) => (r.bounds[2] - r.bounds[0]) * (r.bounds[3] - r.bounds[1]);
+  if (inside.length) return inside.sort((a, b) => area(a) - area(b))[0].id;
+  const d = (r: Region) => (r.center[0] - lon) ** 2 * Math.cos((lat * Math.PI) / 180) ** 2 + (r.center[1] - lat) ** 2;
+  return [...REGIONS].sort((a, b) => d(a) - d(b))[0].id;
+}
 
 export const REGION_BY_ID = Object.fromEntries(REGIONS.map((r) => [r.id, r])) as Record<RegionId, Region>;
 
