@@ -4,7 +4,17 @@
 
 Orkin tells shore-based watchers around the Salish Sea three things: **are orcas around, which way are they heading, and which beach should I go to, and where do I look?** The name blends *orca* and *kin*.
 
+> **Live demo:** [Open interactive preview (`?demo`)](https://kristiantchambers.github.io/Orkin/?demo) with the simulated Salish Sea week, or [open live feeds](https://kristiantchambers.github.io/Orkin/).
+
 > **Live data.** Orca reports come from [Acartia](https://acartia.io), the Salish Sea cetacean data cooperative, which pools Orca Network, Orcasound, Whale Alert and other reporters. "Where to go" windows are **Orkin's own estimates** from those reports, labelled as such everywhere. Add `?demo` for the original simulated week and its fixed clock.
+
+## Preview
+
+![Orkin Now — Live map, projected stretch of water, and ranked beach outlook](docs/screenshots/orkin-now-desktop.png)
+
+| Beach Skyline & Bearing Guide | Living Chart (Bathymetry & Deduplication) |
+|---|---|
+| ![Orkin Beaches — Elevation skyline and bearing landmarks](docs/screenshots/orkin-beach-desktop.png) | ![Orkin Living Chart — Watercolor bathymetry and independent observations](docs/screenshots/orkin-chart-desktop.png) |
 
 ## Run it
 
